@@ -31,7 +31,7 @@
       <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi →</button>
     </form>
     {% elif step == 2 and next_open %}
-    <span>Avoimet vuorot näkyvät aikajanan ylimmällä rivillä.</span>
+    <span>Sairastuneen vuorot näkyvät punaisina ja oransseina. Klikkaa vuoroa ratkaistaksesi sen.</span>
     <a class="btn btn-accent" href="/?shift={{ next_open.shift.id }}">Ratkaise seuraava →</a>
     {% elif step == 3 %}
     <span>Kaikki vuorot hoidettu. Muutokset näkyvät lokissa.</span>

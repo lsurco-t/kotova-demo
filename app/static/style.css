@@ -122,11 +122,8 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 .tl-scale .tl-track-area { background: none; height: 24px; padding: 0; }
 .tl-hour { position: absolute; top: 4px; transform: translateX(-50%); font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.tl-open { background: var(--bg); }
-.tl-open-active { background: var(--red-bg); }
-.tl-open .tl-label strong { font-weight: 800; }
-.tl-empty { position: absolute; top: 6px; left: 0.5rem; font-size: 0.8rem; color: var(--muted); }
-
+/* A sick cleaner's row is tinted so their open (red/orange) shifts stand out. */
+.tl-sick { background: var(--red-bg); }
 .tl-sick .tl-label strong { color: var(--muted); text-decoration: line-through; }
 
 /* Bars */

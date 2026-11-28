@@ -28,8 +28,8 @@ This demo helps the **supervisor**. Mark a cleaner as sick and the app:
 2. The page shows today as a timeline: one row per cleaner, each shift as a bar. Click
    **Merkitse Matti sairaaksi →** in the guide bar. The blue bar below always shows the latest change
    (click **Loki** for the full log).
-3. Matti's shifts turn grey in his row and appear in red/orange in the **Avoimet** row at the top.
-   Click **Ratkaise seuraava →** or a bar to open it in a drawer on the right:
+3. Matti's row turns red and his shifts turn red (nobody free) or orange (replacements exist), right
+   where they are. Click **Ratkaise seuraava →** or a bar to open it in a drawer on the right:
    - **Aviapoliksen hotelli 15:00–18:00**: Aino is recommended (has worked there, knows window
      cleaning). Hover a tag for the full reason; **Pois suljetut** shows that Mikko and Elina would
      exceed their weekly hours. Click **Valitse Aino Korhonen**.
@@ -117,9 +117,11 @@ so the supervisor can see *why* someone is suggested, not just a number.
   fine here: about 35 rankings, which is instant, and easy to verify. Moving or cancelling usually
   needs the client's OK, so each option comes with a message draft. The app does not send it
   (the brief rules out real systems), so the supervisor copies it.
-- **A day timeline, like shift-planning tools.** One row per cleaner, shifts as bars, open shifts in
-  their own row at the top. It shows *why* the ranking says what it says: you can see who is busy when,
-  and where a moved shift fits. Details open in a drawer over the timeline (`/?shift=ID`,
+- **A day timeline, like shift-planning tools.** One row per cleaner, shifts as bars. A sick cleaner's
+  shifts stay in their row, flagged red or orange, and move to the new cleaner's row once resolved, so
+  each shift appears once and you can see whose it was. (Large tools add a separate "open shifts" row,
+  which helps with 50+ cleaners; with 10 it only duplicated bars.) The timeline shows *why* the ranking
+  says what it says: you can see who is busy when, and where a moved shift fits. Details open in a drawer over the timeline (`/?shift=ID`,
   `/?cleaner=ID`), so the page never changes shape, and each drawer leads with one recommended action.
   Bar positions are percentages from a pure function, so the layout is plain CSS and easy to test.
 - **Server-rendered HTML with HTMX instead of a single-page app.** One deployable, no frontend build,

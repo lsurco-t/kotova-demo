@@ -19,7 +19,7 @@ def test_front_page_shows_timeline_without_drawer(client):
     page = client.get("/").text
     assert 'class="timeline"' in page
     assert "Tikkurilan logistiikkakeskus" in page
-    assert "Ei avoimia vuoroja" in page
+    assert '<a class="bar' not in page  # nothing to resolve yet
     assert 'class="drawer"' not in page
 
 
@@ -47,11 +47,13 @@ def test_unknown_cleaner_in_url_shows_no_drawer(client):
 
 # --- marking sick ---------------------------------------------------------------
 
-def test_marking_sick_moves_shifts_to_open_lane_and_logs_it(client):
+def test_marking_sick_flags_shifts_in_place_and_logs_it(client):
     mark_matti_sick(client)
     page = client.get("/").text
-    assert "bar-no_candidates" in page and "bar-needs_replacement" in page  # open lane
-    assert page.count('class="bar bar-ghost"') == 2  # Matti's own lane (the legend has one more)
+    matti_row = page[page.index("Matti Virtanen</strong>"):page.index("Mikko Hämäläinen</strong>")]
+    assert "tl-sick" in page
+    assert '<a class="bar bar-no_candidates' in matti_row     # 06:00, red
+    assert '<a class="bar bar-needs_replacement' in matti_row  # 15:00, orange
     assert "2 vuoroa tarvitsee sijaisen. 1 vuorolle ei löydy sijaista." in page  # latest log line
     assert "Kokeile:" not in page
 
@@ -158,7 +160,7 @@ def test_cancelling_open_shift_marks_it_cancelled(client):
     mark_matti_sick(client)
     assert client.post(f"/shifts/{MORNING}/cancel", follow_redirects=False).status_code == 303
     page = client.get("/").text
-    assert "Peruttu" in page
+    assert 'class="bar bar-ghost"' in page  # stays in Matti's row as a grey ghost
     assert "Tikkurilan logistiikkakeskus 06:00–10:00 peruttu, asiakkaalle ilmoitettu." in page
 
 
@@ -196,5 +198,5 @@ def test_reset_demo_restores_seed_data(client):
     mark_matti_sick(client)
     client.post("/demo/reset")
     page = client.get("/").text
-    assert "Ei avoimia vuoroja" in page
+    assert '<a class="bar' not in page
     assert "Demo nollattu" in page

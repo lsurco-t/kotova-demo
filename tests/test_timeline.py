@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from app.models import CANCELLED, NEEDS_REPLACEMENT, Cleaner, Shift, Site
+from app.models import CANCELLED, NEEDS_REPLACEMENT, REASSIGNED, Cleaner, Shift, Site
 from app.schedule import build_cleaner_rows, build_day_rows
 from app.timeline import Bar, axis_percent, bar_position, build_timeline, hour_marks, stack_bars
 
@@ -65,7 +65,7 @@ def test_empty_lane_still_has_one_empty_track():
 
 # --- whole timeline -------------------------------------------------------------------
 
-def test_open_shift_is_in_open_lane_and_a_ghost_in_the_sick_cleaners_lane():
+def test_open_shift_stays_in_the_sick_cleaners_lane_and_cancelled_is_a_ghost():
     matti = Cleaner(1, "Matti", "Vantaa", is_sick=True)
     aino = Cleaner(2, "Aino", "Vantaa")
     shifts = [
@@ -74,10 +74,16 @@ def test_open_shift_is_in_open_lane_and_a_ghost_in_the_sick_cleaners_lane():
         Shift(3, 1, 1, at(15), at(18), CANCELLED),
     ]
     rows = build_day_rows(shifts, SITES, [matti, aino])
-    timeline = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY)
-
-    assert [b.row.shift.id for b in timeline.open_lane.tracks[0]] == [1]
-    assert timeline.open_lane.tracks[0][0].kind == NEEDS_REPLACEMENT
-    aino_lane, matti_lane = timeline.lanes  # sorted by name
-    assert [(b.row.shift.id, b.kind) for b in matti_lane.tracks[0]] == [(1, "ghost"), (3, "ghost")]
+    aino_lane, matti_lane = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY).lanes
+    assert [(b.row.shift.id, b.kind) for b in matti_lane.tracks[0]] == [(1, NEEDS_REPLACEMENT), (3, "ghost")]
     assert [(b.row.shift.id, b.kind) for b in aino_lane.tracks[0]] == [(2, "scheduled")]
+
+
+def test_reassigned_shift_moves_to_the_new_cleaners_lane():
+    matti = Cleaner(1, "Matti", "Vantaa", is_sick=True)
+    aino = Cleaner(2, "Aino", "Vantaa")
+    shifts = [Shift(1, 1, 2, at(6), at(10), REASSIGNED)]  # was Matti's, now Aino's
+    rows = build_day_rows(shifts, SITES, [matti, aino])
+    aino_lane, matti_lane = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY).lanes
+    assert [b.kind for b in aino_lane.tracks[0]] == [REASSIGNED]
+    assert matti_lane.tracks == [[]]

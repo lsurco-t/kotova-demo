@@ -14,29 +14,8 @@
     </div>
   </div>
 
-  {# Open shifts #}
-  <div class="tl-row tl-open {% if timeline.open_lane.tracks[0] %}tl-open-active{% endif %}">
-    <div class="tl-label">
-      <strong>Avoimet</strong>
-      <span class="muted">{{ timeline.open_lane.tracks | sum(start=[]) | length }} vuoroa</span>
-    </div>
-    <div class="tl-track-area">
-      {% for track in timeline.open_lane.tracks %}
-      <div class="tl-track">
-        {% for bar in track %}
-        <a class="bar bar-{{ bar.kind }} {% if selected and selected.shift.id == bar.row.shift.id %}bar-selected{% endif %}"
-           style="left: {{ bar.left }}%; width: {{ bar.width }}%"
-           href="/?shift={{ bar.row.shift.id }}" title="{{ bar_label(bar) }}">
-          <span>{{ bar.row.site.name }}</span>
-        </a>
-        {% endfor %}
-        {% if not track %}<span class="tl-empty">Ei avoimia vuoroja</span>{% endif %}
-      </div>
-      {% endfor %}
-    </div>
-  </div>
-
-  {# One row per cleaner; the name opens the cleaner drawer #}
+  {# One row per cleaner; the name opens the cleaner drawer. Open shifts stay in the
+     sick cleaner's row as red/orange links until someone takes them. #}
   {% for lane in timeline.lanes %}
   {% set c = lane.cleaner_row.cleaner %}
   <div class="tl-row {% if c.is_sick %}tl-sick{% endif %}">
@@ -52,8 +31,14 @@
       {% for track in lane.tracks %}
       <div class="tl-track">
         {% for bar in track %}
+        {% if bar.row.needs_attention %}
+        <a class="bar bar-{{ bar.kind }} {% if selected and selected.shift.id == bar.row.shift.id %}bar-selected{% endif %}"
+           style="left: {{ bar.left }}%; width: {{ bar.width }}%"
+           href="/?shift={{ bar.row.shift.id }}" title="{{ bar_label(bar) }} – avaa"><span>{{ bar.row.site.name }}</span></a>
+        {% else %}
         <span class="bar bar-{{ bar.kind }}" style="left: {{ bar.left }}%; width: {{ bar.width }}%"
               title="{{ bar_label(bar) }}"><span>{{ bar.row.site.name }}</span></span>
+        {% endif %}
         {% endfor %}
       </div>
       {% endfor %}
@@ -67,5 +52,5 @@
   <span class="legend-swatch bar-reassigned"></span> sijainen / siirretty
   <span class="legend-swatch bar-needs_replacement"></span> tarvitsee sijaisen
   <span class="legend-swatch bar-no_candidates"></span> ei sijaista
-  <span class="legend-swatch bar-ghost"></span> sairastuneen vuoro
+  <span class="legend-swatch bar-ghost"></span> peruttu
 </p>

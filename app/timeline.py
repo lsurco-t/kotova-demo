@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 
 from app import config
-from app.models import CANCELLED, OPEN_STATUSES
+from app.models import CANCELLED
 from app.schedule import CleanerRow, ShiftRow
 
 
@@ -17,19 +17,18 @@ class Bar:
     row: ShiftRow
     left: float   # % from the start of the axis
     width: float  # % of the axis
-    kind: str     # CSS modifier: the shift status, or "ghost" for a sick cleaner's lost shift
+    kind: str     # CSS modifier: the shift status, or "ghost" for a cancelled shift
 
 
 @dataclass
 class Lane:
-    cleaner_row: CleanerRow | None  # None for the open-shifts lane
+    cleaner_row: CleanerRow
     tracks: list[list[Bar]] = field(default_factory=list)  # bars in one track never overlap
 
 
 @dataclass
 class Timeline:
     hour_marks: list[tuple[str, float]]  # ("06", 5.9) = label and % position
-    open_lane: Lane
     lanes: list[Lane]
 
 
@@ -79,22 +78,18 @@ def make_bar(row: ShiftRow, day: date, kind: str) -> Bar:
     return Bar(row=row, left=left, width=width, kind=kind)
 
 
-def cleaner_bar_kind(row: ShiftRow) -> str:
-    """In the cleaner's own lane, a shift they will not work is shown as a ghost."""
-    if row.shift.status in OPEN_STATUSES or row.shift.status == CANCELLED:
-        return "ghost"
-    return row.shift.status
+def bar_kind(row: ShiftRow) -> str:
+    """Colour of a bar: its status. A cancelled shift is a grey ghost nobody works.
+
+    Open shifts stay in the sick cleaner's row (red/orange) until someone takes
+    them; then the shift's cleaner changes and the bar moves to that row.
+    """
+    return "ghost" if row.shift.status == CANCELLED else row.shift.status
 
 
 def build_timeline(rows: list[ShiftRow], cleaner_rows: list[CleanerRow], day: date) -> Timeline:
-    open_bars = [make_bar(r, day, r.shift.status) for r in rows if r.needs_attention]
-    lanes = [
-        Lane(
-            cleaner_row=cr,
-            tracks=stack_bars(
-                [make_bar(r, day, cleaner_bar_kind(r)) for r in rows if r.shift.cleaner_id == cr.cleaner.id]
-            ),
-        )
-        for cr in cleaner_rows
-    ]
-    return Timeline(hour_marks=hour_marks(day), open_lane=Lane(None, stack_bars(open_bars)), lanes=lanes)
+    lanes = []
+    for cleaner_row in cleaner_rows:
+        own = [r for r in rows if r.shift.cleaner_id == cleaner_row.cleaner.id]
+        lanes.append(Lane(cleaner_row, stack_bars([make_bar(r, day, bar_kind(r)) for r in own])))
+    return Timeline(hour_marks=hour_marks(day), lanes=lanes)
