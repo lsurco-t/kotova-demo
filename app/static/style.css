@@ -66,8 +66,9 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 .btn-ghost-light:hover { background: rgba(255, 255, 255, 0.12); }
 
 /* --- Guide bar ---------------------------------------------------------- */
+/* Fixed height so the page below never jumps when the action button comes and goes. */
 .guide {
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; min-height: 54px;
   margin: 1rem 0 0.75rem; padding: 0.6rem 0.9rem; background: var(--white);
   border: 1px solid var(--line); border-radius: var(--radius);
 }
@@ -106,7 +107,8 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 }
 .tl-label strong { color: var(--navy); font-weight: 500; }
 .tl-label .muted { font-size: 0.8rem; }
-.tl-label .badge { align-self: flex-start; margin-top: 0.15rem; }
+/* Same height as the hours line it replaces, so a row does not grow when someone is sick. */
+.tl-label .badge { align-self: flex-start; font-size: 0.8em; line-height: 1.25; padding-top: 0; padding-bottom: 0; }
 .tl-label-link { text-decoration: none; color: inherit; border-radius: 4px; padding-left: 0.4rem; margin-left: -0.4rem; }
 .tl-label-link:hover { background: var(--blue-bg); }
 .tl-label-link:hover strong { text-decoration: underline; }
