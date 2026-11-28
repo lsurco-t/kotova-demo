@@ -3,7 +3,7 @@
 A small web demo for Kotova's pre-task 1: *"Minidemo siivousvuorojen toiminnanohjaukseen"*.
 All data is invented. The UI is in Finnish, the code in English.
 
-**Demo:** _link added after deployment_
+**Demo:** the link is sent with the application (no login needed; **Nollaa demo** resets the data).
 
 ## The problem
 
@@ -64,6 +64,13 @@ Configuration is one environment variable (see `.env.example`):
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///kotova.db` | Set to a PostgreSQL URL in production |
 | `PORT` | `8000` | Port inside the Docker container |
+
+## Deployment
+
+The demo runs on **Aiven**: the app on Aiven Runtime, built from this repository's `Dockerfile`, and the
+data in Aiven for PostgreSQL. Runtime passes the database address to the app as `DATABASE_URL`; nothing
+secret is stored in the repository. GitHub Actions runs lint, tests and a Docker build on every push;
+a new version goes live with a redeploy in the Aiven console.
 
 ## How it works
 
