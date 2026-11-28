@@ -16,7 +16,8 @@
   --amber: #b26a00;
   --amber-bg: #fff4e0;
   --radius: 8px;
-  --label-width: 190px;
+  --label-width: 210px;
+  --bar-height: 36px;
 }
 
 * { box-sizing: border-box; }
@@ -29,7 +30,7 @@ body {
 h1, h2, h3, .brand { font-family: "Nunito Sans", system-ui, sans-serif; color: var(--navy); margin: 0; }
 h2 { font-size: 1.35rem; font-weight: 800; }
 
-.wrap { max-width: 1280px; margin: 0 auto; padding: 0 1.25rem; }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 0 1.25rem; }
 .muted { color: var(--muted); }
 .small { font-size: 0.8rem; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -101,10 +102,10 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 .tl-row:last-child { border-bottom: 0; }
 .tl-label {
   width: var(--label-width); flex: none; display: flex; flex-direction: column; justify-content: center;
-  padding: 0.35rem 0.75rem 0.35rem 0; font-size: 0.85rem; line-height: 1.25;
+  padding: 0.3rem 0.75rem 0.3rem 0; font-size: 0.95rem; line-height: 1.25;
 }
 .tl-label strong { color: var(--navy); font-weight: 500; }
-.tl-label .muted { font-size: 0.75rem; }
+.tl-label .muted { font-size: 0.8rem; }
 .tl-label .badge { align-self: flex-start; margin-top: 0.15rem; }
 .tl-label-link { text-decoration: none; color: inherit; border-radius: 4px; padding-left: 0.4rem; margin-left: -0.4rem; }
 .tl-label-link:hover { background: var(--blue-bg); }
@@ -116,11 +117,11 @@ h2 { font-size: 1.35rem; font-weight: 800; }
   background-image: linear-gradient(to right, var(--line) 1px, transparent 1px);
   background-size: calc(100% / 17) 100%;
 }
-.tl-track { position: relative; height: 30px; }
+.tl-track { position: relative; height: var(--bar-height); }
 .tl-track + .tl-track { margin-top: 4px; }
 
 .tl-scale .tl-track-area { background: none; height: 24px; padding: 0; }
-.tl-hour { position: absolute; top: 4px; transform: translateX(-50%); font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-hour { position: absolute; top: 4px; transform: translateX(-50%); font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* A sick cleaner's row is tinted so their open (red/orange) shifts stand out. */
 .tl-sick { background: var(--red-bg); }
@@ -128,8 +129,8 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 
 /* Bars */
 .bar {
-  position: absolute; top: 0; height: 30px; border-radius: 4px; padding: 0 0.45rem;
-  display: flex; align-items: center; overflow: hidden; font-size: 0.75rem; text-decoration: none;
+  position: absolute; top: 0; height: var(--bar-height); border-radius: 5px; padding: 0 0.55rem;
+  display: flex; align-items: center; overflow: hidden; font-size: 0.82rem; text-decoration: none;
   border: 1px solid transparent;
 }
 .bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -145,7 +146,7 @@ a.bar { cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
 a.bar:hover { filter: brightness(1.1); }
 .bar-selected { outline: 3px solid var(--navy); outline-offset: 1px; }
 
-.tl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; margin: 0.75rem 0 0; }
+.tl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; margin: 0.75rem 0 0; font-size: 0.85rem; }
 .legend-swatch { display: inline-block; width: 22px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 0.3rem; }
 
 /* --- Drawer (slides over the board; the board never changes size) -------- */
@@ -223,6 +224,17 @@ a.bar:hover { filter: brightness(1.1); }
 
 .error-card { margin-top: 2rem; padding: 1.5rem; }
 .error-card h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+
+/* --- Large screens (e.g. 1920×1080): bigger rows and text so the chart fills the screen --- */
+@media (min-width: 1600px) and (min-height: 900px) {
+  :root { --bar-height: 46px; --label-width: 250px; }
+  .wrap { max-width: 1680px; }
+  body { font-size: 16px; }
+  .tl-label { font-size: 1.05rem; padding-top: 0.45rem; padding-bottom: 0.45rem; }
+  .tl-label .muted { font-size: 0.88rem; }
+  .tl-hour { font-size: 0.9rem; }
+  .bar { font-size: 0.95rem; padding: 0 0.7rem; }
+}
 
 /* --- Narrow screens: the timeline scrolls sideways, the drawer fills the screen --- */
 @media (max-width: 700px) {
