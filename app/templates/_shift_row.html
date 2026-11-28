@@ -1,12 +1,21 @@
-{# One shift in the left list. Clicking loads it into the detail pane. #}
-<a class="shift-row status-{{ row.shift.status }} {% if selected and selected.shift.id == row.shift.id %}shift-row-active{% endif %}"
+{# One shift in the list. Only shifts that need action open a detail panel. #}
+{% set is_open = selected and selected.shift.id == row.shift.id %}
+{% if row.needs_attention %}
+<a class="shift-row clickable status-{{ row.shift.status }} {% if is_open %}shift-row-active{% endif %}"
    href="/?shift={{ row.shift.id }}">
+{% else %}
+<div class="shift-row status-{{ row.shift.status }}">
+{% endif %}
   <span class="time">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}</span>
   <span class="shift-site">
     <strong>{{ row.site.name }}</strong>
-    <span class="muted">
-      {{ row.cleaner.name if row.cleaner else "–" }}{% if row.cleaner_is_sick %} <span class="sick-tag">(sairas)</span>{% endif %}
-    </span>
+    <span class="muted">{{ row.site.area }}</span>
   </span>
-  <span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span>
-</a>
+  <span class="shift-cleaner">
+    {{ row.cleaner.name if row.cleaner else "–" }}{% if row.cleaner_is_sick %} <span class="sick-tag">(sairas)</span>{% endif %}
+  </span>
+  <span class="shift-status">
+    <span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span>
+    {% if row.needs_attention %}<span class="open-hint">{% if is_open %}Auki{% else %}Avaa →{% endif %}</span>{% endif %}
+  </span>
+{% if row.needs_attention %}</a>{% else %}</div>{% endif %}

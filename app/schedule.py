@@ -82,8 +82,5 @@ def current_step(rows: list[ShiftRow]) -> int:
 
 
 def select_row(rows: list[ShiftRow], requested_id: int | None) -> ShiftRow | None:
-    """The requested shift if it exists, else the first shift needing action, else None."""
-    by_id = {r.shift.id: r for r in rows}
-    if requested_id in by_id:
-        return by_id[requested_id]
-    return next((r for r in rows if r.needs_attention), None)
+    """The clicked shift, if it exists and needs action. Covered shifts have nothing to open."""
+    return next((r for r in rows if r.shift.id == requested_id and r.needs_attention), None)

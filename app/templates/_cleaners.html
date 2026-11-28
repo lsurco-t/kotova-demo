@@ -1,11 +1,7 @@
-{# Right pane when no shift is selected: the cleaners, with the "mark sick" action. #}
-<header class="detail-head">
-  <div>
-    <h2>Siivoojat</h2>
-    <p class="muted">Kun siivooja ilmoittaa sairastuneensa, merkitse hänet sairaaksi. Sovellus etsii hänen
+{# "Siivoojat" tab: the cleaners, with the "mark sick" action. #}
+<div class="cleaners-view">
+<p class="muted lead-text">Kun siivooja ilmoittaa sairastuneensa, merkitse hänet sairaaksi. Sovellus etsii hänen
       vuoroilleen sijaiset.</p>
-  </div>
-</header>
 <table class="cleaners">
   <thead><tr><th>Nimi</th><th>Alue</th><th>Viikkotunnit</th><th></th></tr></thead>
   <tbody>
@@ -33,3 +29,4 @@
     {% endfor %}
   </tbody>
 </table>
+</div>

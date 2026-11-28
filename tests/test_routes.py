@@ -15,12 +15,18 @@ def mark_matti_sick(client) -> None:
 
 # --- front page ---------------------------------------------------------------
 
-def test_front_page_lists_shifts_and_shows_cleaners_when_nothing_needs_action(client):
+def test_front_page_lists_shifts_without_detail_panel(client):
     page = client.get("/").text
     assert "Päivän vuorot (15)" in page
     assert "Tikkurilan logistiikkakeskus" in page
     assert "Vaatii toimia" not in page
-    assert "Merkitse sairaaksi" in page  # cleaners pane is shown on the right
+    assert "detail-pane" not in page
+
+
+def test_cleaners_tab_lists_cleaners_with_mark_sick_buttons(client):
+    page = client.get("/?view=cleaners").text
+    assert page.count(">Merkitse sairaaksi</button>") == 10
+    assert "Päivän vuorot" not in page
 
 
 def test_front_page_shows_guide_and_quick_demo_button(client):
@@ -46,10 +52,11 @@ def test_marking_sick_moves_shifts_to_needs_action_and_logs_it(client):
     assert "Kokeile:" not in page
 
 
-def test_first_shift_needing_action_is_selected_automatically(client):
+def test_no_shift_opens_until_the_supervisor_clicks_one(client):
     mark_matti_sick(client)
     page = client.get("/").text
-    assert "Kukaan ei voi ottaa vuoroa tähän aikaan." in page  # 06:00 shift detail
+    assert "detail-pane" not in page
+    assert page.count("Avaa →") == 2  # both flagged shifts can be opened
 
 
 def test_marking_sick_twice_is_rejected(client):
@@ -76,8 +83,8 @@ def test_selected_shift_ranks_aino_first_with_reason_tags(client):
     assert "viikkotunnit ylittyisivät" in page  # Mikko and Elina in "Pois suljetut"
 
 
-def test_covered_shift_detail_says_no_action_needed(client):
-    assert "toimenpiteitä ei tarvita" in client.get("/?shift=2").text
+def test_covered_shift_does_not_open_a_detail_panel(client):
+    assert "detail-pane" not in client.get("/?shift=2").text
 
 
 def test_unknown_selected_shift_falls_back_to_default_view(client):

@@ -27,7 +27,8 @@ This demo helps the **supervisor**. Mark a cleaner as sick and the app:
 1. Open the demo link.
 2. Click **Merkitse Matti sairaaksi →** in the guide bar at the top. The steps show where you are,
    and the blue bar below always shows the latest change (click **Loki** for the full log).
-3. Matti's two shifts move to **Vaatii toimia** on the left. Click one to open it on the right:
+3. Matti's two shifts move to **Vaatii toimia** at the top of the list. Click one to open it next to
+   the list (only shifts that need action open; **×** closes the panel):
    - **Aviapoliksen hotelli 15:00–18:00** shows ranked candidates. Aino is the best match:
      the tags show why (has worked there, knows window cleaning). Hover a tag for the full reason.
      **Pois suljetut** shows that Mikko and Elina would exceed their weekly hours. Click **Valitse**.
@@ -115,9 +116,10 @@ so the supervisor can see *why* someone is suggested, not just a number.
   needs the client's OK, so each option comes with a message draft. The app does not send it
   (the brief rules out real systems), so the supervisor copies it.
 - **Server-rendered HTML with HTMX instead of a single-page app.** One deployable, no frontend build,
-  and all logic stays in Python where it is tested. The page is a list of shifts on the left and the
-  selected shift on the right (`/?shift=ID`, so a selection survives a refresh and works without
-  JavaScript). HTMX makes the list links swap only the work area instead of reloading the page.
+  and all logic stays in Python where it is tested. The page is the day's shift list (or the cleaners,
+  in the second tab). Clicking a shift that needs action opens it in a panel next to the list
+  (`/?shift=ID`, so it survives a refresh and works without JavaScript). HTMX makes the list and tab
+  links swap only the work area instead of reloading the page.
   Actions (choose, move, cancel) are plain forms with a redirect, so the log and totals always update.
   If the tool grew (drag-and-drop calendar, live updates for many supervisors), I would add a JSON API
   and a React front end on top of the same `services.py` layer.
@@ -137,7 +139,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-96 tests:
+98 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),

@@ -57,3 +57,14 @@ def test_current_step_follows_the_workflow():
 def test_row_knows_when_cleaner_is_sick():
     sick = [Cleaner(1, "Matti", "Vantaa", is_sick=True)]
     assert build_day_rows([Shift(1, 1, 1, at(8), at(9))], SITES, sick)[0].cleaner_is_sick
+
+
+def test_select_row_opens_only_shifts_needing_action():
+    from app.schedule import select_row
+
+    shifts = [Shift(1, 1, 1, at(8), at(9)), Shift(2, 1, 1, at(10), at(11), status=NEEDS_REPLACEMENT)]
+    rows = build_day_rows(shifts, SITES, CLEANERS)
+    assert select_row(rows, 2).shift.id == 2
+    assert select_row(rows, 1) is None      # covered shift: nothing to open
+    assert select_row(rows, None) is None   # nothing clicked: no panel
+    assert select_row(rows, 999) is None

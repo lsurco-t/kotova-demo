@@ -11,13 +11,14 @@
       · {% if row.cleaner_is_sick %}sairastunut: {% endif %}{{ row.cleaner.name if row.cleaner else "–" }}
     </p>
   </div>
-  <span class="badge badge-{{ shift.status }}">{{ row.status_label }}</span>
+  <div class="detail-head-side">
+    <span class="badge badge-{{ shift.status }}">{{ row.status_label }}</span>
+    <a class="close" href="/" hx-boost="true" hx-target="#workspace" hx-select="#workspace"
+       hx-swap="outerHTML show:none" title="Sulje" aria-label="Sulje">×</a>
+  </div>
 </header>
 
-{% if result is none %}
-<p class="ok-note">Vuoro on hoidossa, toimenpiteitä ei tarvita.</p>
-
-{% elif result.has_candidates %}
+{% if result.has_candidates %}
 <p class="lead">Sijaisehdotukset parhaasta alkaen. Vie hiiri perusteen päälle nähdäksesi selityksen.</p>
 <table class="candidates">
   <thead><tr><th>#</th><th>Siivooja</th><th>Perusteet</th><th class="num">Pisteet</th><th></th></tr></thead>
@@ -96,7 +97,6 @@
 <p class="muted small">Demo ei lähetä viestejä: kopioi viesti ja lähetä se asiakkaalle itse.</p>
 {% endif %}
 
-{% if result %}
 <div class="detail-foot">
   {% if result.excluded %}
   <details class="more">
@@ -117,4 +117,3 @@
       sovellus ehdottaa lähimpiä aikoja, joihin joku vapautuu.</p>
   </details>
 </div>
-{% endif %}

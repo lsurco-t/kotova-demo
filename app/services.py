@@ -53,7 +53,7 @@ class SuggestionView:
 @dataclass
 class ShiftDetail:
     row: ShiftRow
-    result: RankingResult | None       # None when the shift needs no action
+    result: RankingResult
     suggestions: list[SuggestionView]  # only filled when nobody can take the shift as is
     cancellation_message: str
 
@@ -89,8 +89,8 @@ def raise_if(problem: str | None) -> None:
 def today_page(engine: Engine, selected_shift_id: int | None = None, show_cleaners: bool = False) -> dict:
     """Everything the front page shows.
 
-    The right-hand pane shows the selected shift, or the first shift needing
-    action, or the cleaner list when nothing needs action (step 1 of the demo).
+    The tabs switch between the shift list and the cleaner list. A shift that
+    needs action opens a detail panel next to the list when clicked.
     """
     day = local_today()
     shifts, cleaners = db.load_shifts_for_day(engine, day), db.load_cleaners(engine)
@@ -124,8 +124,6 @@ def mark_cleaner_sick(engine: Engine, cleaner_id: int) -> None:
 def shift_detail(row: ShiftRow, cleaners: list[Cleaner], day_shifts: list[Shift]) -> ShiftDetail:
     """Candidates for the selected shift; other times and client messages if nobody can take it."""
     shift, site = row.shift, row.site
-    if not row.needs_attention:
-        return ShiftDetail(row=row, result=None, suggestions=[], cancellation_message="")
     result = find_replacement_candidates(shift, site, cleaners, day_shifts)
     suggestions = [] if result.has_candidates else suggest_time_slots(shift, site, cleaners, day_shifts)
     return ShiftDetail(

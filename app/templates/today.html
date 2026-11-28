@@ -31,7 +31,7 @@
       <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi →</button>
     </form>
     {% elif step == 2 %}
-    <span>Valitse vuoro listasta ja ratkaise se: valitse sijainen, siirrä tai peru vuoro.</span>
+    <span>Avaa punainen tai oranssi vuoro listasta ja ratkaise se.</span>
     {% elif step == 3 %}
     <span>Kaikki vuorot hoidettu. Muutokset näkyvät lokissa.</span>
     {% else %}
@@ -58,34 +58,40 @@
   </ol>
 </details>
 
-{# --- Work area: list on the left, selected item on the right.
-     Links in the list load the same page, and HTMX swaps only this block (no full reload).
+{# --- Work area. The tabs switch between shifts and cleaners. Clicking a shift that
+     needs action opens it in a panel next to the list (/?shift=ID).
+     Links in the list are boosted: HTMX swaps only this block instead of reloading the page.
      Forms (Valitse, Siirrä, Peru) are not boosted: they reload the page so the log and totals update. --- #}
-<div id="workspace" class="workspace">
-  <nav class="list-pane card"
-       hx-boost="true" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML show:none">
-    <div class="tabs">
+<div id="workspace" class="workspace {% if detail %}workspace-split{% endif %}">
+  <section class="list-pane card">
+    <nav class="tabs"
+         hx-boost="true" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML show:none">
       <a href="/" class="{% if not show_cleaners %}tab-active{% endif %}">Vuorot</a>
       <a href="/?view=cleaners" class="{% if show_cleaners %}tab-active{% endif %}">Siivoojat</a>
-    </div>
+    </nav>
 
-    {% if attention_rows %}
-    <h3 class="list-title list-title-alert">Vaatii toimia ({{ attention_rows | length }})</h3>
-    {% for row in attention_rows %}{% include "_shift_row.html" %}{% endfor %}
-    {% endif %}
-
-    <h3 class="list-title">{% if attention_rows %}Muut vuorot{% else %}Päivän vuorot{% endif %} ({{ other_rows | length }})</h3>
-    {% for row in other_rows %}{% include "_shift_row.html" %}{% else %}
-    <p class="empty">Ei vuoroja tälle päivälle. Paina "Nollaa demo" ladataksesi tämän päivän vuorot.</p>
-    {% endfor %}
-  </nav>
-
-  <section class="detail-pane card">
-    {% if detail %}
-      {% include "_shift_detail.html" %}
-    {% else %}
+    {% if show_cleaners %}
       {% include "_cleaners.html" %}
+    {% else %}
+    <div class="shift-list"
+         hx-boost="true" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML show:none">
+      {% if attention_rows %}
+      <h3 class="list-title list-title-alert">Vaatii toimia ({{ attention_rows | length }})</h3>
+      {% for row in attention_rows %}{% include "_shift_row.html" %}{% endfor %}
+      {% endif %}
+
+      <h3 class="list-title">{% if attention_rows %}Muut vuorot{% else %}Päivän vuorot{% endif %} ({{ other_rows | length }})</h3>
+      {% for row in other_rows %}{% include "_shift_row.html" %}{% else %}
+      <p class="empty">Ei vuoroja tälle päivälle. Paina "Nollaa demo" ladataksesi tämän päivän vuorot.</p>
+      {% endfor %}
+    </div>
     {% endif %}
   </section>
+
+  {% if detail %}
+  <section class="detail-pane card">
+    {% include "_shift_detail.html" %}
+  </section>
+  {% endif %}
 </div>
 {% endblock %}
