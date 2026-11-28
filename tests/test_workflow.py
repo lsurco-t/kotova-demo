@@ -1,10 +1,13 @@
+from dataclasses import replace
 from datetime import datetime
 
 from app import seed
 from app.models import (
     CANCELLED,
+    CLIENT_PENDING,
     NEEDS_REPLACEMENT,
     NO_CANDIDATES,
+    OFFERED,
     REASSIGNED,
     RESCHEDULED,
     SCHEDULED,
@@ -13,14 +16,19 @@ from app.models import (
     Site,
 )
 from app.workflow import (
+    CLIENT_ACCEPTS,
+    CLIENT_DECLINES_CANCEL,
+    CLIENT_DECLINES_RESTORE,
+    answer_problem,
     cancellation_problem,
     changed_statuses,
     find_affected_shifts,
+    offer_problem,
     plan_cancellation,
-    plan_reassignment,
+    plan_cleaner_answer,
+    plan_client_answer,
+    plan_offer,
     plan_sickness,
-    reassignment_log_message,
-    reassignment_problem,
     refresh_open_statuses,
     reschedule_problem,
     sickness_log_message,
@@ -29,6 +37,10 @@ from app.workflow import (
 MATTI = Cleaner(1, "Matti", "Vantaa")
 AINO = Cleaner(2, "Aino", "Espoo")
 SITE = Site(1, "Kohde", "Vantaa", "Vantaa")
+
+
+def at(hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, 1, hour, minute)
 
 
 def make_shift(shift_id: int, cleaner_id: int | None, status: str = SCHEDULED, start: int = 8) -> Shift:
@@ -97,75 +109,143 @@ def test_seed_sickness_flags_morning_red_and_afternoon_open():
     assert plan.statuses == {1: NO_CANDIDATES, 10: NEEDS_REPLACEMENT}
 
 
-# --- reassignment -------------------------------------------------------------
+# --- offering a shift --------------------------------------------------------
 
-def test_open_shift_can_be_given_to_eligible_cleaner():
+def test_open_shift_can_be_offered_to_eligible_cleaner():
     shift = make_shift(1, 1, NEEDS_REPLACEMENT)
-    assert reassignment_problem(shift, AINO, [shift]) is None
+    assert offer_problem(shift, AINO, [shift]) is None
 
 
-def test_covered_shift_cannot_be_reassigned():
+def test_covered_shift_cannot_be_offered():
     shift = make_shift(1, 1, SCHEDULED)
-    assert reassignment_problem(shift, AINO, [shift]) == "Vuoro ei tarvitse sijaista."
+    assert offer_problem(shift, AINO, [shift]) == "Vuoro ei tarvitse sijaista."
 
 
-def test_reassignment_rejects_cleaner_over_weekly_limit():
+def test_offer_rejects_cleaner_over_weekly_limit():
     tired = Cleaner(3, "Väsynyt", "Vantaa", max_weekly_hours=37.5, hours_before_today=37)
     shift = make_shift(1, 1, NEEDS_REPLACEMENT)
-    problem = reassignment_problem(shift, tired, [shift])
+    problem = offer_problem(shift, tired, [shift])
     assert problem == "Väsynyt ei voi ottaa vuoroa: viikkotunnit ylittyisivät (39 / 37.5 h)."
 
 
-def test_reassignment_rejects_cleaner_with_overlapping_shift():
+def test_offer_rejects_cleaner_with_overlapping_shift():
     shift = make_shift(1, 1, NEEDS_REPLACEMENT)
-    problem = reassignment_problem(shift, AINO, [shift, make_shift(2, 2, start=9)])
+    problem = offer_problem(shift, AINO, [shift, make_shift(2, 2, start=9)])
     assert problem.startswith("Aino ei voi ottaa vuoroa: päällekkäinen vuoro")
 
 
-def test_plan_reassignment_marks_shift_and_rechecks_others():
-    # Aino takes 08-10, so she can no longer cover the open 09-11 shift.
+def test_offer_rejects_cleaner_who_declined_this_shift():
+    shift = replace(make_shift(1, 1, NEEDS_REPLACEMENT), declined_cleaner_ids={2})
+    assert offer_problem(shift, AINO, [shift]) == "Aino ei voi ottaa vuoroa: kieltäytyi tästä vuorosta."
+
+
+def test_plan_offer_reserves_cleaner_and_remembers_original():
+    # Aino is offered 08-10, so her time is reserved and she can no longer cover the open 09-11 shift.
     first = make_shift(1, 1, NEEDS_REPLACEMENT)
     second = make_shift(2, 1, NEEDS_REPLACEMENT, start=9)
-    plan = plan_reassignment(first, AINO, [MATTI, AINO], [SITE], [first, second])
-    assert plan.statuses == {1: REASSIGNED, 2: NO_CANDIDATES}
-    assert plan.message == "Kohde 08:00–10:00: Matti → Aino."
+    plan = plan_offer(first, AINO, [MATTI, AINO], [SITE], [first, second])
+    assert plan.statuses == {1: OFFERED, 2: NO_CANDIDATES}
+    offered = plan.updated_shift
+    assert (offered.cleaner_id, offered.original_cleaner_id, offered.original_start) == (2, 1, at(8))
+    assert plan.message == "Kohde 08:00–10:00: tarjottu – Aino."
 
 
-def test_reassignment_log_message_without_old_cleaner():
-    message = reassignment_log_message(make_shift(1, None), SITE, None, AINO)
-    assert message == "Kohde 08:00–10:00: ei tekijää → Aino."
+def test_plan_offer_at_new_time_moves_the_shift():
+    shift = make_shift(1, 1, NO_CANDIDATES)
+    plan = plan_offer(shift, AINO, [MATTI, AINO], [SITE], [shift], new_start=at(12))
+    moved = plan.updated_shift
+    assert (moved.start, moved.end, moved.is_moved) == (at(12), at(14), True)
+    assert plan.message == "Kohde 08:00–10:00: tarjottu klo 12:00–14:00 – Aino."
 
 
-# --- moving and cancelling ---------------------------------------------------
+# --- moving ---------------------------------------------------------------------
 
 def test_reschedule_rejects_time_outside_allowed_slots():
     shift = make_shift(1, 1, NO_CANDIDATES)
-    odd_time = datetime(2026, 12, 1, 8, 10)
-    assert reschedule_problem(shift, odd_time, AINO, [shift]) == "Ehdotettu aika ei ole sallittu."
+    assert reschedule_problem(shift, at(8, 10), AINO, [shift]) == "Ehdotettu aika ei ole sallittu."
 
 
 def test_reschedule_rejects_cleaner_busy_at_new_time():
     shift = make_shift(1, 1, NO_CANDIDATES)
     busy = make_shift(2, 2, start=12)
-    problem = reschedule_problem(shift, datetime(2026, 12, 1, 12), AINO, [shift, busy])
+    problem = reschedule_problem(shift, at(12), AINO, [shift, busy])
     assert problem.startswith("Aino ei voi ottaa vuoroa: päällekkäinen vuoro")
 
 
 def test_reschedule_allows_free_cleaner_at_new_time():
     shift = make_shift(1, 1, NO_CANDIDATES)
     busy = make_shift(2, 2, start=8)  # busy at the old time only
-    assert reschedule_problem(shift, datetime(2026, 12, 1, 12), AINO, [shift, busy]) is None
+    assert reschedule_problem(shift, at(12), AINO, [shift, busy]) is None
 
 
-def test_plan_reschedule_moves_shift_and_logs_new_time():
+# --- the cleaner's answer -------------------------------------------------------
+
+def offered_to_aino(new_start: datetime | None = None) -> tuple[Shift, list[Shift]]:
     shift = make_shift(1, 1, NO_CANDIDATES)
-    plan = plan_reassignment(shift, AINO, [MATTI, AINO], [SITE], [shift], new_start=datetime(2026, 12, 1, 12))
+    offered = plan_offer(shift, AINO, [MATTI, AINO], [SITE], [shift], new_start=new_start).updated_shift
+    offered = replace(offered, status=OFFERED)
+    return offered, [offered]
+
+
+def test_answer_is_only_accepted_when_waiting_for_it():
+    assert answer_problem(make_shift(1, 2, OFFERED), OFFERED) is None
+    assert answer_problem(make_shift(1, 2, REASSIGNED), OFFERED) == "Vuoro ei odota tätä vastausta."
+
+
+def test_cleaner_yes_confirms_the_replacement():
+    shift, shifts = offered_to_aino()
+    plan = plan_cleaner_answer(shift, True, [MATTI, AINO], [SITE], shifts)
+    assert plan.statuses == {1: REASSIGNED}
+    assert plan.message == "Kohde 08:00–10:00: Aino hyväksyi. Matti → Aino."
+
+
+def test_cleaner_yes_to_a_moved_shift_waits_for_the_client():
+    shift, shifts = offered_to_aino(new_start=at(12))
+    plan = plan_cleaner_answer(shift, True, [MATTI, AINO], [SITE], shifts)
+    assert plan.statuses == {1: CLIENT_PENDING}
+    assert plan.message == "Kohde: Aino hyväksyi siirron klo 12:00–14:00. Odotetaan asiakasta."
+
+
+def test_cleaner_no_reopens_at_original_time_and_excludes_them():
+    shift, shifts = offered_to_aino(new_start=at(12))
+    plan = plan_cleaner_answer(shift, False, [MATTI, AINO], [SITE], shifts)
+    back = plan.updated_shift
+    assert (back.cleaner_id, back.start, back.declined_cleaner_ids) == (1, at(8), {2})
+    assert plan.statuses == {1: NO_CANDIDATES}  # Aino declined, Matti is the original: nobody left
+    assert plan.message == "Kohde 08:00–10:00: Aino kieltäytyi. Vuoro on taas avoin."
+
+
+# --- the client's answer ---------------------------------------------------------
+
+def client_pending_with_aino() -> tuple[Shift, list[Shift]]:
+    shift, _ = offered_to_aino(new_start=at(12))
+    shift = replace(shift, status=CLIENT_PENDING)
+    return shift, [shift]
+
+
+def test_client_accepts_new_time():
+    shift, shifts = client_pending_with_aino()
+    plan = plan_client_answer(shift, CLIENT_ACCEPTS, [MATTI, AINO], [SITE], shifts)
     assert plan.statuses == {1: RESCHEDULED}
-    moved = plan.updated_shift
-    assert (moved.start.hour, moved.end.hour, moved.cleaner_id) == (12, 14, 2)
-    assert plan.message == (
-        "Kohde 08:00–10:00: Matti → Aino. Siirretty klo 12:00–14:00, asiakkaalle ilmoitettu."
-    )
+    assert plan.message == "Kohde: asiakas hyväksyi uuden ajan klo 12:00–14:00. Matti → Aino."
+
+
+def test_client_does_not_want_service_cancels_and_frees_cleaner():
+    shift, shifts = client_pending_with_aino()
+    plan = plan_client_answer(shift, CLIENT_DECLINES_CANCEL, [MATTI, AINO], [SITE], shifts)
+    assert plan.statuses[1] == CANCELLED
+    back = plan.updated_shift
+    assert (back.cleaner_id, back.start) == (1, at(8))  # Aino no longer holds the shift
+    assert plan.message == "Kohde 08:00–10:00: asiakas ei halua uutta aikaa, vuoro peruttu."
+
+
+def test_client_wants_original_time_reopens_shift():
+    shift, shifts = client_pending_with_aino()
+    plan = plan_client_answer(shift, CLIENT_DECLINES_RESTORE, [MATTI, AINO], [SITE], shifts)
+    back = plan.updated_shift
+    assert (back.cleaner_id, back.start, back.declined_cleaner_ids) == (1, at(8), set())
+    assert plan.statuses == {1: NEEDS_REPLACEMENT}  # Aino did not decline, she can be asked for 08:00
+    assert plan.message == "Kohde: asiakas ei hyväksynyt uutta aikaa. Vuoro palautettu klo 08:00–10:00."
 
 
 def test_only_open_shift_can_be_cancelled():

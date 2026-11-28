@@ -234,3 +234,16 @@ def test_reasons_have_short_tags_for_the_ui():
     target = make_shift(1, 1, "08:00", "10:00")
     tags = [r.tag for r in score_candidate(cleaner, target, SITE, [target]).reasons]
     assert tags == ["kohde tuttu", "ikkunanpesu", "sama alue", "2 / 37.5 h"]
+
+
+def test_excludes_cleaner_who_declined_this_shift():
+    cleaner = Cleaner(2, "B", "x")
+    target = Shift(1, 1, 1, t("08:00"), t("10:00"), declined_cleaner_ids={2})
+    assert exclusion_reason(cleaner, target, [target]) == "kieltäytyi tästä vuorosta"
+
+
+def test_offered_shift_reserves_the_cleaners_time():
+    cleaner = Cleaner(2, "B", "x")
+    target = make_shift(1, 1, "08:00", "10:00")
+    offered = Shift(2, 1, 2, t("09:00"), t("11:00"), status="offered")
+    assert exclusion_reason(cleaner, target, [target, offered]).startswith("päällekkäinen vuoro")

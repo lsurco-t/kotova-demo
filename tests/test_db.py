@@ -47,3 +47,35 @@ def test_database_description_hides_the_password():
 
 def test_database_description_for_sqlite_file():
     assert db.describe_database(db.make_engine("sqlite:///kotova.db")) == "sqlite file kotova.db"
+
+
+def test_offer_details_survive_save_and_load(database_url: str):
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from app.models import OFFERED, Plan
+
+    engine = db.make_engine(database_url)
+    db.init_db(engine)
+    shift = db.load_shift(engine, 1)
+    offered = replace(
+        shift, cleaner_id=7, start=shift.start + timedelta(hours=2), end=shift.end + timedelta(hours=2),
+        original_cleaner_id=1, original_start=shift.start, original_end=shift.end,
+        declined_cleaner_ids={2, 4},
+    )
+    db.save_plan(engine, Plan(statuses={1: OFFERED}, message="test", updated_shift=offered), shift.start)
+    loaded = db.load_shift(engine, 1)
+    assert loaded == replace(offered, status=OFFERED)
+    assert loaded.is_moved
+
+
+def test_old_schema_is_rebuilt_with_fresh_demo_data(database_url: str):
+    from sqlalchemy import text
+
+    engine = db.make_engine(database_url)
+    with engine.begin() as conn:  # a table from an older version, missing the new columns
+        conn.execute(text("CREATE TABLE shifts (id INTEGER PRIMARY KEY, status VARCHAR)"))
+    assert not db.schema_is_current(engine)
+    db.init_db(engine)
+    assert db.schema_is_current(engine)
+    assert len(db.load_shifts_for_day(engine, local_today())) == len(seed.make_shifts())

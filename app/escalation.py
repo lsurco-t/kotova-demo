@@ -88,3 +88,13 @@ def cancellation_message(shift: Shift, site: Site) -> str:
         f"klo {time_range(shift.start, shift.end)} henkilöstön sairastumisen vuoksi. "
         f"Otamme yhteyttä uuden ajan sopimiseksi.\n\nPahoittelemme muutosta.\nYstävällisin terveisin"
     )
+
+
+def cleaner_offer_message(shift: Shift, site: Site, cleaner_name: str) -> str:
+    """Offer to the replacement, e.g. as a text message."""
+    first_name = cleaner_name.split()[0]
+    return (
+        f"Hei {first_name},\n\nvoisitko ottaa tänään vuoron: {site.name} ({site.area}) "
+        f"klo {time_range(shift.start, shift.end)}? Vuoron tekijä on sairastunut.\n\n"
+        f"Vastaathan mahdollisimman pian. Kiitos!"
+    )

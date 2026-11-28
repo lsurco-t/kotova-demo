@@ -46,7 +46,7 @@
     </div>
     <form method="post" action="/shifts/{{ shift.id }}/assign">
       <input type="hidden" name="cleaner_id" value="{{ best.cleaner.id }}">
-      <button class="btn btn-primary-wide" type="submit">Valitse {{ best.cleaner.name }}</button>
+      <button class="btn btn-primary-wide" type="submit">Tarjoa vuoro: {{ best.cleaner.name }}</button>
     </form>
   </section>
 
@@ -63,7 +63,7 @@
         <span class="score score-small">{{ cand.score }} p</span>
         <form method="post" action="/shifts/{{ shift.id }}/assign">
           <input type="hidden" name="cleaner_id" value="{{ cand.cleaner.id }}">
-          <button class="btn btn-small" type="submit">Valitse</button>
+          <button class="btn btn-small" type="submit">Tarjoa</button>
         </form>
       </li>
       {% endfor %}
@@ -80,16 +80,16 @@
     <h3 class="section-label">Suositeltu: siirrä vuoro</h3>
     <div class="recommended-main">
       <div>
-        <strong class="recommended-name">klo {{ first.suggestion.start.strftime('%H:%M') }}–{{ first.suggestion.end.strftime('%H:%M') }}</strong>
-        <span>{{ first.suggestion.candidate.cleaner.name }}</span>
-        {{ reason_tags(first.suggestion.candidate.reasons) }}
+        <strong class="recommended-name">klo {{ first.start.strftime('%H:%M') }}–{{ first.end.strftime('%H:%M') }}</strong>
+        <span>{{ first.candidate.cleaner.name }}</span>
+        {{ reason_tags(first.candidate.reasons) }}
       </div>
     </div>
-    {{ message_box(first.client_message, "Viesti asiakkaalle uudesta ajasta") }}
+    <p class="muted small">Ensin kysytään siivoojalta, sitten asiakkaalta.</p>
     <form method="post" action="/shifts/{{ shift.id }}/reschedule">
-      <input type="hidden" name="start" value="{{ first.suggestion.start.strftime('%H:%M') }}">
-      <input type="hidden" name="cleaner_id" value="{{ first.suggestion.candidate.cleaner.id }}">
-      <button class="btn btn-primary-wide" type="submit">Siirrä ja valitse {{ first.suggestion.candidate.cleaner.name }}</button>
+      <input type="hidden" name="start" value="{{ first.start.strftime('%H:%M') }}">
+      <input type="hidden" name="cleaner_id" value="{{ first.candidate.cleaner.id }}">
+      <button class="btn btn-primary-wide" type="submit">Tarjoa siirto: {{ first.candidate.cleaner.name }}</button>
     </form>
   </section>
   {% endif %}
@@ -97,17 +97,16 @@
   <section>
     <h3 class="section-label">Muut vaihtoehdot</h3>
     <ul class="option-list">
-      {% for item in shift_detail.suggestions[1:] %}
+      {% for sug in shift_detail.suggestions[1:] %}
       <li>
         <div>
-          <strong>klo {{ item.suggestion.start.strftime('%H:%M') }}–{{ item.suggestion.end.strftime('%H:%M') }}</strong>
-          <span class="muted">{{ item.suggestion.candidate.cleaner.name }}</span>
-          {{ message_box(item.client_message) }}
+          <strong>klo {{ sug.start.strftime('%H:%M') }}–{{ sug.end.strftime('%H:%M') }}</strong>
+          <span class="muted">{{ sug.candidate.cleaner.name }}</span>
         </div>
         <form method="post" action="/shifts/{{ shift.id }}/reschedule">
-          <input type="hidden" name="start" value="{{ item.suggestion.start.strftime('%H:%M') }}">
-          <input type="hidden" name="cleaner_id" value="{{ item.suggestion.candidate.cleaner.id }}">
-          <button class="btn btn-small" type="submit">Siirrä</button>
+          <input type="hidden" name="start" value="{{ sug.start.strftime('%H:%M') }}">
+          <input type="hidden" name="cleaner_id" value="{{ sug.candidate.cleaner.id }}">
+          <button class="btn btn-small" type="submit">Tarjoa siirto</button>
         </form>
       </li>
       {% endfor %}

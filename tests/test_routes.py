@@ -85,7 +85,7 @@ def test_open_shift_drawer_recommends_aino_with_reason_tags(client):
     page = client.get(f"/?shift={AFTERNOON}").text
     drawer = page[page.index('class="drawer"'):]  # names also appear in the timeline
     assert "Suositeltu sijainen" in drawer
-    assert "Valitse Aino Korhonen" in drawer
+    assert "Tarjoa vuoro: Aino Korhonen" in drawer
     assert drawer.index("Aino Korhonen") < drawer.index("Pekka Heikkinen")
     assert "kohde tuttu +3" in drawer
     assert "viikkotunnit ylittyisivät" in page  # Mikko and Elina in "Pois suljetut"
@@ -99,13 +99,46 @@ def test_unknown_selected_shift_falls_back_to_default_view(client):
     assert client.get("/?shift=999").status_code == 200
 
 
-def test_assigning_replacement_updates_shift_and_log(client):
+def test_offering_a_shift_waits_for_the_cleaner(client):
     mark_matti_sick(client)
     response = client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO}, follow_redirects=False)
     assert response.status_code == 303
+    assert response.headers["location"] == f"/?shift={AFTERNOON}"  # drawer stays open for the next step
+    page = client.get(response.headers["location"]).text
+    assert "Odottaa siivoojaa" in page
+    assert "voisitko ottaa tänään vuoron: Aviapoliksen hotelli" in page  # message to Aino
+    assert "Aviapoliksen hotelli 15:00–18:00: tarjottu – Aino Korhonen." in page
+
+
+def test_cleaner_yes_confirms_replacement(client):
+    mark_matti_sick(client)
+    client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
+    assert client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "yes"}).status_code == 200
     page = client.get("/").text
-    assert "Sijainen valittu" in page
-    assert "Aviapoliksen hotelli 15:00–18:00: Matti Virtanen → Aino Korhonen." in page
+    assert "Aviapoliksen hotelli 15:00–18:00: Aino Korhonen hyväksyi. Matti Virtanen → Aino Korhonen." in page
+
+
+def test_cleaner_no_reopens_shift_and_excludes_them(client):
+    mark_matti_sick(client)
+    client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
+    client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "no"})
+    drawer = client.get(f"/?shift={AFTERNOON}").text
+    assert "Aino Korhonen kieltäytyi. Vuoro on taas avoin." in drawer
+    assert "kieltäytyi tästä vuorosta" in drawer  # Aino is now in "Pois suljetut"
+    assert "Tarjoa vuoro: Hanna Koskinen" in drawer
+
+
+def test_invalid_answer_returns_clear_400(client):
+    mark_matti_sick(client)
+    client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
+    response = client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "maybe"})
+    assert response.status_code == 400
+
+
+def test_answer_for_shift_not_waiting_is_rejected(client):
+    response = client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "yes"})
+    assert response.status_code == 409
+    assert "Vuoro ei odota tätä vastausta." in response.text
 
 
 def test_assigning_excluded_cleaner_is_rejected_on_server(client):
@@ -127,20 +160,47 @@ def test_no_candidates_detail_offers_other_times_messages_and_reasons(client):
     mark_matti_sick(client)
     page = client.get(f"/?shift={MORNING}").text
     assert "Suositeltu: siirrä vuoro" in page and "klo 08:00–12:00" in page
-    assert "Siirrä ja valitse Pekka Heikkinen" in page
-    assert "Ehdotamme uudeksi ajaksi klo 08:00–12:00" in page
+    assert "Tarjoa siirto: Pekka Heikkinen" in page
     assert "joudumme valitettavasti perumaan" in page
     assert "Pois suljetut (10)" in page
 
 
-def test_rescheduling_moves_shift_to_new_time_and_cleaner(client):
+def offer_move_to_pekka_and_accept(client) -> None:
     mark_matti_sick(client)
     form = {"start": "08:00", "cleaner_id": PEKKA}
-    response = client.post(f"/shifts/{MORNING}/reschedule", data=form, follow_redirects=False)
-    assert response.status_code == 303
+    assert client.post(f"/shifts/{MORNING}/reschedule", data=form, follow_redirects=False).status_code == 303
+    client.post(f"/shifts/{MORNING}/cleaner-answer", data={"answer": "yes"})
+
+
+def test_moved_shift_waits_for_the_client_after_the_cleaner_says_yes(client):
+    offer_move_to_pekka_and_accept(client)
+    drawer = client.get(f"/?shift={MORNING}").text
+    assert "Odottaa asiakasta" in drawer
+    assert "Ehdotamme uudeksi ajaksi klo 08:00–12:00" in drawer  # message to the client
+
+
+def test_client_accepts_moved_shift(client):
+    offer_move_to_pekka_and_accept(client)
+    client.post(f"/shifts/{MORNING}/client-answer", data={"answer": "accept"})
     page = client.get("/").text
-    assert "08:00–12:00" in page and "Siirretty" in page
-    assert "Siirretty klo 08:00–12:00, asiakkaalle ilmoitettu." in page
+    assert "Tikkurilan logistiikkakeskus: asiakas hyväksyi uuden ajan klo 08:00–12:00." in page
+    assert "bar-rescheduled" in page
+
+
+def test_client_does_not_want_the_service_cancels_shift(client):
+    offer_move_to_pekka_and_accept(client)
+    client.post(f"/shifts/{MORNING}/client-answer", data={"answer": "cancel"})
+    page = client.get("/").text
+    assert "asiakas ei halua uutta aikaa, vuoro peruttu." in page
+    assert "27.5 / 37.5 h" in page  # Pekka's reserved hours are freed again
+
+
+def test_client_wants_original_time_reopens_shift(client):
+    offer_move_to_pekka_and_accept(client)
+    client.post(f"/shifts/{MORNING}/client-answer", data={"answer": "restore"})
+    page = client.get(f"/?shift={MORNING}").text
+    assert "Vuoro palautettu klo 06:00–10:00." in page
+    assert "Kukaan ei voi ottaa vuoroa klo 06:00–10:00." in page  # open again at the original time
 
 
 def test_rescheduling_to_original_time_is_rejected(client):
@@ -171,6 +231,7 @@ def test_cancelling_covered_shift_is_rejected(client):
 def test_guide_reaches_step_three_when_all_shifts_are_handled(client):
     mark_matti_sick(client)
     client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
+    client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "yes"})
     client.post(f"/shifts/{MORNING}/cancel")
     assert "Kaikki vuorot hoidettu." in client.get("/").text
 

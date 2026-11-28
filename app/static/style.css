@@ -140,6 +140,11 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 .bar-reassigned, .bar-rescheduled { background: var(--green); color: var(--navy); font-weight: 500; }
 .bar-needs_replacement { background: var(--amber); color: var(--white); font-weight: 500; }
 .bar-no_candidates { background: var(--red); color: var(--white); font-weight: 500; }
+/* Offered, waiting for an answer: the replacement's time is reserved but not confirmed. */
+.bar-offered, .bar-client_pending {
+  background: repeating-linear-gradient(45deg, #dfe8f7, #dfe8f7 6px, #eef3fb 6px, #eef3fb 12px);
+  color: var(--blue); border: 2px dashed var(--blue); font-weight: 500;
+}
 .bar-ghost {
   background: repeating-linear-gradient(45deg, #d5dae3, #d5dae3 4px, #f3f5f8 4px, #f3f5f8 8px);
   color: var(--muted); border: 1px dashed #8a93a3; text-decoration: line-through;
@@ -215,6 +220,16 @@ a.bar:hover { filter: brightness(1.1); }
 .rules { border-collapse: collapse; width: 100%; }
 .rules td { padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid var(--line); }
 
+/* --- Progress of an offer (in the pending drawer) --------------------------- */
+.progress { list-style: none; display: flex; gap: 0.4rem; padding: 0; margin: 1.25rem 0 0; font-size: 0.78rem; flex-wrap: wrap; }
+.progress li { padding: 0.2rem 0.6rem; border-radius: 99px; background: #eceff3; color: var(--muted); }
+.progress .progress-done { background: var(--green-bg); color: var(--green-text); }
+.progress .progress-done::before { content: "✓ "; }
+.progress .progress-current { background: var(--blue); color: var(--white); font-weight: 500; }
+.answer-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.btn-secondary-wide { display: block; width: 100%; padding: 0.7rem 1rem; background: var(--white); color: var(--blue); border: 1px solid var(--blue); }
+.btn-secondary-wide:hover { background: var(--blue-bg); }
+
 /* --- Badges ------------------------------------------------------------- */
 .badge { display: inline-block; font-size: 0.72rem; font-weight: 500; white-space: nowrap; padding: 0.1rem 0.5rem; border-radius: 4px; }
 .badge-scheduled { background: var(--blue-bg); color: var(--blue); }
@@ -222,6 +237,7 @@ a.bar:hover { filter: brightness(1.1); }
 .badge-needs_replacement { background: var(--amber-bg); color: var(--amber); }
 .badge-no_candidates { background: var(--red); color: var(--white); }
 .badge-cancelled { background: #eceff3; color: var(--muted); }
+.badge-offered, .badge-client_pending { background: var(--white); color: var(--blue); border: 1px dashed var(--blue); }
 .badge-sick { background: var(--red-bg); color: var(--red); }
 
 .error-card { margin-top: 2rem; padding: 1.5rem; }

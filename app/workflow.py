@@ -10,9 +10,11 @@ from datetime import datetime
 from app.escalation import moved_shift, possible_start_times, time_range
 from app.models import (
     CANCELLED,
+    CLIENT_PENDING,
     COVERED_STATUSES,
     NEEDS_REPLACEMENT,
     NO_CANDIDATES,
+    OFFERED,
     OPEN_STATUSES,
     REASSIGNED,
     RESCHEDULED,
@@ -73,10 +75,42 @@ def sickness_log_message(cleaner: Cleaner, affected: int, without_candidates: in
     return message
 
 
-# --- reassignment and moving ----------------------------------------------
+# --- small helpers for the plans below ------------------------------------
 
-def reassignment_problem(shift: Shift, new_cleaner: Cleaner, shifts: list[Shift]) -> str | None:
-    """Why the cleaner cannot take the shift right now, or None if they can.
+def with_shift(shifts: list[Shift], changed: Shift) -> list[Shift]:
+    """The day's shifts with one shift replaced by its changed copy."""
+    return [changed if s.id == changed.id else s for s in shifts]
+
+
+def site_of(sites: list[Site], shift: Shift) -> Site:
+    return next(s for s in sites if s.id == shift.site_id)
+
+
+def name_of(cleaners: list[Cleaner], cleaner_id: int | None) -> str:
+    return next((c.name for c in cleaners if c.id == cleaner_id), "ei tekijää")
+
+
+def restore_original(shift: Shift) -> Shift:
+    """Undo an offer: the original cleaner and time come back."""
+    return replace(
+        shift,
+        cleaner_id=shift.original_cleaner_id,
+        start=shift.original_start or shift.start,
+        end=shift.original_end or shift.end,
+    )
+
+
+def reopen(shift: Shift, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift]) -> Plan:
+    """Put a shift back to open and recheck all open shifts (someone's time was freed)."""
+    back = replace(shift, status=NEEDS_REPLACEMENT)
+    statuses = refresh_open_statuses(with_shift(shifts, back), sites, cleaners)
+    return Plan(statuses=changed_statuses(shifts, statuses), message="", updated_shift=back)
+
+
+# --- offering a shift to a replacement (optionally at another time) -----------
+
+def offer_problem(shift: Shift, new_cleaner: Cleaner, shifts: list[Shift]) -> str | None:
+    """Why the shift cannot be offered to this cleaner, or None if it can.
 
     Rechecked on the server because the page may be stale or the form edited.
     """
@@ -91,34 +125,97 @@ def reassignment_problem(shift: Shift, new_cleaner: Cleaner, shifts: list[Shift]
 def reschedule_problem(
     shift: Shift, new_start: datetime, new_cleaner: Cleaner, shifts: list[Shift]
 ) -> str | None:
-    """Like reassignment_problem, for the shift moved to new_start."""
+    """Like offer_problem, for the shift moved to new_start."""
     if new_start not in possible_start_times(shift):
         return "Ehdotettu aika ei ole sallittu."
     moved = moved_shift(shift, new_start)
-    return reassignment_problem(moved, new_cleaner, [moved if s.id == shift.id else s for s in shifts])
+    return offer_problem(moved, new_cleaner, with_shift(shifts, moved))
 
 
-def plan_reassignment(
+def plan_offer(
     shift: Shift, new: Cleaner, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift],
     new_start: datetime | None = None,
 ) -> Plan:
-    """Give the shift to `new`, optionally moved to `new_start`, and recheck other open shifts."""
-    status = RESCHEDULED if new_start else REASSIGNED
+    """Offer the shift to `new` (optionally moved to `new_start`). Their time is reserved
+    until they answer, and the original cleaner and time are kept so a "no" can undo it."""
     target = moved_shift(shift, new_start) if new_start else shift
-    taken = replace(target, cleaner_id=new.id, status=status)
-    new_shifts = [taken if s.id == shift.id else s for s in shifts]
-    statuses = {shift.id: status, **refresh_open_statuses(new_shifts, sites, cleaners)}
-    site = next(s for s in sites if s.id == shift.site_id)
-    old = next((c for c in cleaners if c.id == shift.cleaner_id), None)
-    message = reassignment_log_message(shift, site, old, new)
-    if new_start:
-        message += f" Siirretty klo {time_range(taken.start, taken.end)}, asiakkaalle ilmoitettu."
-    return Plan(statuses=changed_statuses(shifts, statuses), message=message, updated_shift=taken)
+    offered = replace(
+        target, cleaner_id=new.id, status=OFFERED,
+        original_cleaner_id=shift.cleaner_id, original_start=shift.start, original_end=shift.end,
+    )
+    statuses = {shift.id: OFFERED, **refresh_open_statuses(with_shift(shifts, offered), sites, cleaners)}
+    when = f" klo {time_range(offered.start, offered.end)}" if new_start else ""
+    site = site_of(sites, shift).name
+    message = f"{site} {time_range(shift.start, shift.end)}: tarjottu{when} – {new.name}."
+    return Plan(statuses=changed_statuses(shifts, statuses), message=message, updated_shift=offered)
 
 
-def reassignment_log_message(shift: Shift, site: Site, old: Cleaner | None, new: Cleaner) -> str:
-    old_name = old.name if old else "ei tekijää"
-    return f"{site.name} {time_range(shift.start, shift.end)}: {old_name} → {new.name}."
+# --- the replacement's answer ---------------------------------------------
+
+def answer_problem(shift: Shift, waiting_for: str) -> str | None:
+    if shift.status != waiting_for:
+        return "Vuoro ei odota tätä vastausta."
+    return None
+
+
+def plan_cleaner_answer(
+    shift: Shift, accepted: bool, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift]
+) -> Plan:
+    if accepted:
+        return plan_cleaner_yes(shift, cleaners, sites)
+    return plan_cleaner_no(shift, cleaners, sites, shifts)
+
+
+def plan_cleaner_yes(shift: Shift, cleaners: list[Cleaner], sites: list[Site]) -> Plan:
+    """Confirmed, or on to the client if the shift was moved to a new time."""
+    site, who = site_of(sites, shift).name, name_of(cleaners, shift.cleaner_id)
+    when = time_range(shift.start, shift.end)
+    if shift.is_moved:
+        message = f"{site}: {who} hyväksyi siirron klo {when}. Odotetaan asiakasta."
+        return Plan(statuses={shift.id: CLIENT_PENDING}, message=message)
+    original = name_of(cleaners, shift.original_cleaner_id)
+    message = f"{site} {when}: {who} hyväksyi. {original} → {who}."
+    return Plan(statuses={shift.id: REASSIGNED}, message=message)
+
+
+def plan_cleaner_no(shift: Shift, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift]) -> Plan:
+    """Back to open at the original time; this cleaner is not suggested again."""
+    who = name_of(cleaners, shift.cleaner_id)
+    declined = replace(
+        restore_original(shift), declined_cleaner_ids=shift.declined_cleaner_ids | {shift.cleaner_id}
+    )
+    plan = reopen(declined, cleaners, sites, shifts)
+    when = time_range(declined.start, declined.end)
+    plan.message = f"{site_of(sites, shift).name} {when}: {who} kieltäytyi. Vuoro on taas avoin."
+    return plan
+
+
+# --- the client's answer to a new time ---------------------------------------
+
+CLIENT_ACCEPTS = "accept"
+CLIENT_DECLINES_CANCEL = "cancel"      # client does not want the service today
+CLIENT_DECLINES_RESTORE = "restore"    # client wants the original time; find someone else
+CLIENT_ANSWERS = (CLIENT_ACCEPTS, CLIENT_DECLINES_CANCEL, CLIENT_DECLINES_RESTORE)
+
+
+def plan_client_answer(
+    shift: Shift, answer: str, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift]
+) -> Plan:
+    site = site_of(sites, shift).name
+    if answer == CLIENT_ACCEPTS:
+        moved = f"{name_of(cleaners, shift.original_cleaner_id)} → {name_of(cleaners, shift.cleaner_id)}"
+        message = f"{site}: asiakas hyväksyi uuden ajan klo {time_range(shift.start, shift.end)}. {moved}."
+        return Plan(statuses={shift.id: RESCHEDULED}, message=message)
+    original = restore_original(shift)
+    original_time = time_range(original.start, original.end)
+    if answer == CLIENT_DECLINES_CANCEL:
+        plan = reopen(original, cleaners, sites, shifts)  # frees the replacement's time
+        plan.statuses[shift.id] = CANCELLED
+        plan.message = f"{site} {original_time}: asiakas ei halua uutta aikaa, vuoro peruttu."
+        return plan
+    plan = reopen(original, cleaners, sites, shifts)
+    plan.message = f"{site}: asiakas ei hyväksynyt uutta aikaa. Vuoro palautettu klo {original_time}."
+    return plan
 
 
 # --- cancellation ------------------------------------------------------------

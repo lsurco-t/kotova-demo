@@ -5,7 +5,7 @@
   <span class="day">{{ day_label }}</span>
   <span class="totals">
     {{ summary.shift_count }} vuoroa ·
-    <span class="{% if summary.attention_count %}totals-alert{% endif %}">{{ summary.attention_count }} avointa</span>
+    <span class="{% if summary.attention_count %}totals-alert{% endif %}">{{ summary.attention_count }} vaatii toimia</span>
   </span>
   <form method="post" action="/demo/reset" onsubmit="return confirm('Nollataanko demo? Kaikki muutokset poistetaan.')">
     <button class="btn btn-ghost-light" type="submit">Nollaa demo</button>
@@ -17,7 +17,7 @@
 {# --- Guide: where you are in the demo, and the one next action --- #}
 <section class="guide">
   <ol class="steps">
-    {% for label in ["Merkitse sairaaksi", "Ratkaise avoimet vuorot", "Valmis"] %}
+    {% for label in ["Merkitse sairaaksi", "Ratkaise vuorot", "Valmis"] %}
     <li class="{% if loop.index == step %}step-active{% elif loop.index < step %}step-done{% endif %}">
       <span class="step-number">{% if loop.index < step %}✓{% else %}{{ loop.index }}{% endif %}</span>{{ label }}
     </li>
@@ -30,7 +30,7 @@
       <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi →</button>
     </form>
     {% elif step == 2 and next_open %}
-    <span>Sairastuneen vuorot näkyvät punaisina ja oransseina. Klikkaa vuoroa ratkaistaksesi sen.</span>
+    <span>Punaiset ja oranssit vuorot tarvitsevat sijaisen, katkoviivalliset odottavat vastausta.</span>
     <a class="btn btn-accent" href="/?shift={{ next_open.shift.id }}">Ratkaise seuraava →</a>
     {% elif step == 3 %}
     <span>Kaikki vuorot hoidettu. Muutokset näkyvät lokissa.</span>
@@ -72,7 +72,8 @@
   <a class="backdrop" href="/" aria-label="Sulje"
      hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none"></a>
   <aside class="drawer" role="dialog" aria-modal="true">
-    {% if shift_detail %}{% include "_drawer_shift.html" %}{% else %}{% include "_drawer_cleaner.html" %}{% endif %}
+    {# Each detail type names its own template: open shift, waiting for an answer, or cleaner. #}
+    {% if shift_detail %}{% include shift_detail.template %}{% else %}{% include "_drawer_cleaner.html" %}{% endif %}
   </aside>
   {% endif %}
 </div>

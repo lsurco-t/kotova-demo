@@ -24,6 +24,7 @@ from sqlalchemy import (
     create_engine,
     func,
     insert,
+    inspect,
     select,
     update,
 )
@@ -68,6 +69,10 @@ shifts_table = Table(
     Column("ends_at", DateTime, nullable=False),
     Column("status", String, nullable=False),
     Column("checked_in_at", DateTime, nullable=True),
+    Column("original_cleaner_id", ForeignKey("cleaners.id"), nullable=True),
+    Column("original_starts_at", DateTime, nullable=True),
+    Column("original_ends_at", DateTime, nullable=True),
+    Column("declined_cleaner_ids", JSON, nullable=False, default=list),  # list of cleaner ids
 )
 
 log_table = Table(
@@ -110,10 +115,27 @@ def describe_database(engine: Engine) -> str:
 
 
 def init_db(engine: Engine) -> None:
-    """Create tables and load the fake data if the database is empty."""
+    """Create tables and load the fake data if the database is empty.
+
+    There is no migration tool: if the tables were made by an older version of
+    the code (columns differ), the demo data is rebuilt from scratch.
+    """
+    if not schema_is_current(engine):
+        metadata.drop_all(engine)
     metadata.create_all(engine)
     if is_empty(engine):
         insert_seed_data(engine)
+
+
+def schema_is_current(engine: Engine) -> bool:
+    """True if every table that exists has exactly the columns the code expects."""
+    inspector = inspect(engine)
+    existing = set(inspector.get_table_names())
+    return all(
+        {c["name"] for c in inspector.get_columns(table.name)} == set(table.columns.keys())
+        for table in metadata.sorted_tables
+        if table.name in existing
+    )
 
 
 def reset_demo_data(engine: Engine) -> None:
@@ -164,6 +186,8 @@ def shift_to_row(s: Shift) -> dict:
     return {
         "id": s.id, "site_id": s.site_id, "cleaner_id": s.cleaner_id, "starts_at": s.start,
         "ends_at": s.end, "status": s.status, "checked_in_at": s.checked_in_at,
+        "original_cleaner_id": s.original_cleaner_id, "original_starts_at": s.original_start,
+        "original_ends_at": s.original_end, "declined_cleaner_ids": sorted(s.declined_cleaner_ids),
     }
 
 
@@ -171,6 +195,8 @@ def row_to_shift(r) -> Shift:
     return Shift(
         id=r.id, site_id=r.site_id, cleaner_id=r.cleaner_id, start=r.starts_at,
         end=r.ends_at, status=r.status, checked_in_at=r.checked_in_at,
+        original_cleaner_id=r.original_cleaner_id, original_start=r.original_starts_at,
+        original_end=r.original_ends_at, declined_cleaner_ids=set(r.declined_cleaner_ids or []),
     )
 
 
@@ -237,14 +263,12 @@ def save_plan(engine: Engine, plan: Plan, created_at: datetime) -> None:
                 update(cleaners_table).where(cleaners_table.c.id == plan.sick_cleaner_id).values(is_sick=True)
             )
         if plan.updated_shift is not None:
-            save_shift_assignment(conn, plan.updated_shift)
+            save_shift(conn, plan.updated_shift)
         update_statuses(conn, plan.statuses)
         conn.execute(insert(log_table).values(created_at=created_at, message=plan.message))
 
 
-def save_shift_assignment(conn: Connection, shift: Shift) -> None:
-    conn.execute(
-        update(shifts_table)
-        .where(shifts_table.c.id == shift.id)
-        .values(cleaner_id=shift.cleaner_id, starts_at=shift.start, ends_at=shift.end)
-    )
+def save_shift(conn: Connection, shift: Shift) -> None:
+    """Write a changed shift (cleaner, times, offer details). Its status comes from plan.statuses."""
+    values = {k: v for k, v in shift_to_row(shift).items() if k not in ("id", "site_id", "status")}
+    conn.execute(update(shifts_table).where(shifts_table.c.id == shift.id).values(**values))

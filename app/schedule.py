@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
-from app.models import HANDLED_STATUSES, OPEN_STATUSES, STATUS_LABELS, Cleaner, Shift, Site
+from app.models import HANDLED_STATUSES, OPEN_STATUSES, PENDING_STATUSES, STATUS_LABELS, Cleaner, Shift, Site
 from app.ranking import weekly_hours
 
 
@@ -19,7 +19,8 @@ class ShiftRow:
 
     @property
     def needs_attention(self) -> bool:
-        return self.shift.status in OPEN_STATUSES
+        """Open (needs a replacement) or pending (needs an answer recorded)."""
+        return self.shift.status in OPEN_STATUSES or self.shift.status in PENDING_STATUSES
 
     @property
     def cleaner_is_sick(self) -> bool:

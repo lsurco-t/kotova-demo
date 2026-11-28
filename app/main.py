@@ -3,7 +3,7 @@
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import db, services
 from app.services import ActionError
+from app.workflow import CLIENT_ANSWERS
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
@@ -44,12 +45,19 @@ def register_routes(app: FastAPI) -> None:
     app.add_api_route("/shifts/{shift_id}/assign", assign, methods=["POST"])
     app.add_api_route("/shifts/{shift_id}/reschedule", reschedule, methods=["POST"])
     app.add_api_route("/shifts/{shift_id}/cancel", cancel, methods=["POST"])
+    app.add_api_route("/shifts/{shift_id}/cleaner-answer", cleaner_answer, methods=["POST"])
+    app.add_api_route("/shifts/{shift_id}/client-answer", client_answer, methods=["POST"])
     app.add_api_route("/demo/reset", reset_demo, methods=["POST"])
 
 
 def back_to_front_page() -> RedirectResponse:
     # 303 makes the browser follow with GET, so a refresh does not repeat the POST.
     return RedirectResponse("/", status_code=303)
+
+
+def back_to_shift(shift_id: int) -> RedirectResponse:
+    """After an offer, keep the drawer open: the next step is sending the message and recording the answer."""
+    return RedirectResponse(f"/?shift={shift_id}", status_code=303)
 
 
 # --- routes --------------------------------------------------------------
@@ -65,14 +73,30 @@ def mark_sick(request: Request, cleaner_id: int) -> RedirectResponse:
 
 
 def assign(request: Request, shift_id: int, cleaner_id: Annotated[int, Form()]) -> RedirectResponse:
-    services.assign_replacement(request.app.state.engine, shift_id, cleaner_id)
-    return back_to_front_page()
+    """Offer the shift to a replacement at its own time."""
+    services.offer_shift(request.app.state.engine, shift_id, cleaner_id)
+    return back_to_shift(shift_id)
 
 
 def reschedule(
     request: Request, shift_id: int, start: Annotated[str, Form()], cleaner_id: Annotated[int, Form()]
 ) -> RedirectResponse:
-    services.reschedule_shift(request.app.state.engine, shift_id, start, cleaner_id)
+    """Offer the shift to a replacement at another time."""
+    services.offer_shift(request.app.state.engine, shift_id, cleaner_id, start)
+    return back_to_shift(shift_id)
+
+
+def cleaner_answer(
+    request: Request, shift_id: int, answer: Annotated[Literal["yes", "no"], Form()]
+) -> RedirectResponse:
+    services.record_cleaner_answer(request.app.state.engine, shift_id, accepted=answer == "yes")
+    return back_to_front_page()
+
+
+def client_answer(
+    request: Request, shift_id: int, answer: Annotated[Literal[CLIENT_ANSWERS], Form()]
+) -> RedirectResponse:
+    services.record_client_answer(request.app.state.engine, shift_id, answer)
     return back_to_front_page()
 
 

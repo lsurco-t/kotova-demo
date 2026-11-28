@@ -91,6 +91,8 @@ def exclusion_reason(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) -> str
         return "sairaana"
     if cleaner.id == shift.cleaner_id:
         return "vuoron alkuperäinen tekijä"
+    if cleaner.id in shift.declined_cleaner_ids:
+        return "kieltäytyi tästä vuorosta"
     busy = find_overlapping_shift(cleaner, shift, shifts)
     if busy:
         return f"päällekkäinen vuoro {busy.start:%H:%M}–{busy.end:%H:%M}"

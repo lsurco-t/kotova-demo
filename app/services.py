@@ -4,16 +4,24 @@ Routes call these functions, so main.py has no business logic and these
 functions keep the decisions in ranking.py, schedule.py and workflow.py.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import ClassVar
 
 from sqlalchemy import Engine
 
 from app import db
 from app.clock import local_now, local_today
 from app.config import LOG_ENTRIES_SHOWN
-from app.escalation import TimeSuggestion, cancellation_message, reschedule_message, suggest_time_slots
-from app.models import SKILL_LABELS, Cleaner, Shift, Site
+from app.escalation import (
+    TimeSuggestion,
+    cancellation_message,
+    cleaner_offer_message,
+    reschedule_message,
+    suggest_time_slots,
+    time_range,
+)
+from app.models import CLIENT_PENDING, OFFERED, PENDING_STATUSES, SKILL_LABELS, Cleaner, Shift, Site
 from app.ranking import RankingResult, find_replacement_candidates, scoring_rules
 from app.schedule import (
     ShiftRow,
@@ -28,11 +36,15 @@ from app.schedule import (
 from app.seed import DEMO_CLEANER_ID
 from app.timeline import build_timeline
 from app.workflow import (
+    answer_problem,
     cancellation_problem,
+    name_of,
+    offer_problem,
     plan_cancellation,
-    plan_reassignment,
+    plan_cleaner_answer,
+    plan_client_answer,
+    plan_offer,
     plan_sickness,
-    reassignment_problem,
     reschedule_problem,
 )
 
@@ -47,17 +59,26 @@ class ActionError(Exception):
 
 
 @dataclass
-class SuggestionView:
-    suggestion: TimeSuggestion
-    client_message: str
+class ShiftDetail:
+    """Drawer for an open shift: who could take it, or other times if nobody can."""
+
+    template: ClassVar[str] = "_drawer_shift.html"
+    row: ShiftRow
+    result: RankingResult
+    suggestions: list[TimeSuggestion]  # only filled when nobody can take the shift as is
+    cancellation_message: str
 
 
 @dataclass
-class ShiftDetail:
+class PendingDetail:
+    """Drawer for an offered shift: the message to send and the answer buttons."""
+
+    template: ClassVar[str] = "_drawer_pending.html"
     row: ShiftRow
-    result: RankingResult
-    suggestions: list[SuggestionView]  # only filled when nobody can take the shift as is
-    cancellation_message: str
+    original_cleaner_name: str
+    original_time: str
+    cleaner_message: str
+    client_message: str  # only used while waiting for the client
 
 
 # --- loading helpers -----------------------------------------------------
@@ -121,36 +142,59 @@ def mark_cleaner_sick(engine: Engine, cleaner_id: int) -> None:
     db.save_plan(engine, plan, local_now())
 
 
-def shift_detail(row: ShiftRow, cleaners: list[Cleaner], day_shifts: list[Shift]) -> ShiftDetail:
-    """Candidates for the selected shift; other times and client messages if nobody can take it."""
+def shift_detail(
+    row: ShiftRow, cleaners: list[Cleaner], day_shifts: list[Shift]
+) -> ShiftDetail | PendingDetail:
+    """What the drawer shows for the clicked shift, depending on its status."""
+    if row.shift.status in PENDING_STATUSES:
+        return pending_detail(row, cleaners)
     shift, site = row.shift, row.site
     result = find_replacement_candidates(shift, site, cleaners, day_shifts)
     suggestions = [] if result.has_candidates else suggest_time_slots(shift, site, cleaners, day_shifts)
-    return ShiftDetail(
+    return ShiftDetail(row, result, suggestions, cancellation_message(shift, site))
+
+
+def pending_detail(row: ShiftRow, cleaners: list[Cleaner]) -> PendingDetail:
+    shift, site = row.shift, row.site
+    original_start, original_end = shift.original_start or shift.start, shift.original_end or shift.end
+    original = replace(shift, start=original_start, end=original_end)
+    return PendingDetail(
         row=row,
-        result=result,
-        suggestions=[SuggestionView(s, reschedule_message(shift, site, s.start, s.end)) for s in suggestions],
-        cancellation_message=cancellation_message(shift, site),
+        original_cleaner_name=name_of(cleaners, shift.original_cleaner_id),
+        original_time=time_range(original_start, original_end),
+        cleaner_message=cleaner_offer_message(shift, site, row.cleaner.name if row.cleaner else ""),
+        client_message=reschedule_message(original, site, shift.start, shift.end),
     )
 
 
-def assign_replacement(engine: Engine, shift_id: int, cleaner_id: int) -> None:
+def offer_shift(engine: Engine, shift_id: int, cleaner_id: int, new_start_hhmm: str | None = None) -> None:
+    """Offer an open shift to a replacement, optionally at another time."""
     shift = get_shift(engine, shift_id)
     new_cleaner = get_cleaner(engine, cleaner_id)
     shifts = db.load_shifts_for_day(engine, shift.start.date())
-    raise_if(reassignment_problem(shift, new_cleaner, shifts))
-    plan = plan_reassignment(shift, new_cleaner, db.load_cleaners(engine), db.load_sites(engine), shifts)
+    new_start = parse_time_on_day(new_start_hhmm, shift) if new_start_hhmm else None
+    if new_start:
+        raise_if(reschedule_problem(shift, new_start, new_cleaner, shifts))
+    else:
+        raise_if(offer_problem(shift, new_cleaner, shifts))
+    cleaners, sites = db.load_cleaners(engine), db.load_sites(engine)
+    plan = plan_offer(shift, new_cleaner, cleaners, sites, shifts, new_start=new_start)
     db.save_plan(engine, plan, local_now())
 
 
-def reschedule_shift(engine: Engine, shift_id: int, new_start_hhmm: str, cleaner_id: int) -> None:
+def record_cleaner_answer(engine: Engine, shift_id: int, accepted: bool) -> None:
     shift = get_shift(engine, shift_id)
-    new_cleaner = get_cleaner(engine, cleaner_id)
-    new_start = parse_time_on_day(new_start_hhmm, shift)
+    raise_if(answer_problem(shift, OFFERED))
     shifts = db.load_shifts_for_day(engine, shift.start.date())
-    raise_if(reschedule_problem(shift, new_start, new_cleaner, shifts))
-    cleaners, sites = db.load_cleaners(engine), db.load_sites(engine)
-    plan = plan_reassignment(shift, new_cleaner, cleaners, sites, shifts, new_start=new_start)
+    plan = plan_cleaner_answer(shift, accepted, db.load_cleaners(engine), db.load_sites(engine), shifts)
+    db.save_plan(engine, plan, local_now())
+
+
+def record_client_answer(engine: Engine, shift_id: int, answer: str) -> None:
+    shift = get_shift(engine, shift_id)
+    raise_if(answer_problem(shift, CLIENT_PENDING))
+    shifts = db.load_shifts_for_day(engine, shift.start.date())
+    plan = plan_client_answer(shift, answer, db.load_cleaners(engine), db.load_sites(engine), shifts)
     db.save_plan(engine, plan, local_now())
 
 

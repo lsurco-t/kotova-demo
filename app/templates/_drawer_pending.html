@@ -1,0 +1,99 @@
+{# Drawer for an offered shift: send the message, then record the answer. #}
+{% set row = shift_detail.row %}
+{% set shift = row.shift %}
+{% set waiting_for_client = shift.status == "client_pending" %}
+
+<header class="drawer-head">
+  <div>
+    <span class="badge badge-{{ shift.status }}">{{ row.status_label }}</span>
+    <h2>{{ row.site.name }}</h2>
+    <p class="muted">
+      {{ shift.start.strftime('%H:%M') }}–{{ shift.end.strftime('%H:%M') }} · {{ row.site.area }}
+      {% if shift.is_moved %}<br>Alkuperäinen aika {{ shift_detail.original_time }}{% endif %}
+      <br>{{ shift_detail.original_cleaner_name }} sairastui · sijaiseksi tarjottu {{ row.cleaner.name }}
+    </p>
+  </div>
+  <a class="close" href="/" title="Sulje" aria-label="Sulje"
+     hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">×</a>
+</header>
+
+<ol class="progress">
+  <li class="progress-done">Tarjottu siivoojalle</li>
+  <li class="{% if waiting_for_client %}progress-done{% else %}progress-current{% endif %}">Siivooja vastaa</li>
+  {% if shift.is_moved %}
+  <li class="{% if waiting_for_client %}progress-current{% endif %}">Asiakas vastaa uuteen aikaan</li>
+  {% endif %}
+  <li>Vahvistettu</li>
+</ol>
+
+{% if not waiting_for_client %}
+<section class="recommended">
+  <h3 class="section-label">1. Lähetä tarjous siivoojalle</h3>
+  <details class="message" open>
+    <summary>Viesti: {{ row.cleaner.name }}</summary>
+    <textarea rows="6">{{ shift_detail.cleaner_message }}</textarea>
+    <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
+  </details>
+</section>
+
+<section>
+  <h3 class="section-label">2. Kirjaa siivoojan vastaus</h3>
+  <div class="answer-buttons">
+    <form method="post" action="/shifts/{{ shift.id }}/cleaner-answer">
+      <input type="hidden" name="answer" value="yes">
+      <button class="btn btn-primary-wide" type="submit">{{ row.cleaner.name.split()[0] }} hyväksyi</button>
+    </form>
+    <form method="post" action="/shifts/{{ shift.id }}/cleaner-answer">
+      <input type="hidden" name="answer" value="no">
+      <button class="btn btn-secondary-wide" type="submit">{{ row.cleaner.name.split()[0] }} kieltäytyi</button>
+    </form>
+  </div>
+  <p class="muted small">Jos siivooja kieltäytyy, vuoro palaa avoimeksi
+    {% if shift.is_moved %}alkuperäiseen aikaan {% endif %}eikä häntä ehdoteta siihen uudelleen.</p>
+</section>
+
+{% else %}
+<section class="recommended">
+  <h3 class="section-label">1. Lähetä uusi aika asiakkaalle</h3>
+  <details class="message" open>
+    <summary>Viesti asiakkaalle</summary>
+    <textarea rows="7">{{ shift_detail.client_message }}</textarea>
+    <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
+  </details>
+</section>
+
+<section>
+  <h3 class="section-label">2. Kirjaa asiakkaan vastaus</h3>
+  <form method="post" action="/shifts/{{ shift.id }}/client-answer">
+    <input type="hidden" name="answer" value="accept">
+    <button class="btn btn-primary-wide" type="submit">Asiakas hyväksyi uuden ajan</button>
+  </form>
+  <ul class="option-list">
+    <li>
+      <div>
+        <strong>Asiakas haluaa alkuperäisen ajan</strong>
+        <span class="muted small">Vuoro palaa avoimeksi klo {{ shift_detail.original_time }}, {{ row.cleaner.name.split()[0] }} vapautuu.</span>
+      </div>
+      <form method="post" action="/shifts/{{ shift.id }}/client-answer">
+        <input type="hidden" name="answer" value="restore">
+        <button class="btn btn-small" type="submit">Palauta</button>
+      </form>
+    </li>
+    <li>
+      <div>
+        <strong>Asiakas ei halua siivousta tänään</strong>
+        <span class="muted small">Vuoro perutaan, {{ row.cleaner.name.split()[0] }} vapautuu.</span>
+      </div>
+      <form method="post" action="/shifts/{{ shift.id }}/client-answer">
+        <input type="hidden" name="answer" value="cancel">
+        <button class="btn btn-small btn-small-danger" type="submit">Peru vuoro</button>
+      </form>
+    </li>
+  </ul>
+</section>
+{% endif %}
+
+<footer class="drawer-foot">
+  <p class="muted">Demo ei lähetä viestejä: kopioi viesti ja lähetä se itse, ja kirjaa vastaus tähän.
+    Siivoojan aika on varattu tälle vuorolle, kunnes vastaus on kirjattu.</p>
+</footer>

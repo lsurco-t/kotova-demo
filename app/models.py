@@ -19,17 +19,23 @@ SKILL_LABELS = {
 SCHEDULED = "scheduled"            # normal, cleaner assigned
 NEEDS_REPLACEMENT = "needs_replacement"  # cleaner is sick, nobody picked yet
 NO_CANDIDATES = "no_candidates"    # cleaner is sick and nobody can take it
-REASSIGNED = "reassigned"          # replacement picked by the supervisor
-RESCHEDULED = "rescheduled"        # moved to another time with a new cleaner
-CANCELLED = "cancelled"            # nobody could do it; client was notified
+OFFERED = "offered"                # offered to a replacement, waiting for their answer
+CLIENT_PENDING = "client_pending"  # replacement said yes to a new time, waiting for the client
+REASSIGNED = "reassigned"          # replacement confirmed
+RESCHEDULED = "rescheduled"        # moved to another time, confirmed by cleaner and client
+CANCELLED = "cancelled"            # nobody could do it, or the client declined
 
 # Shifts that have lost their cleaner and wait for a replacement.
 OPEN_STATUSES = {NEEDS_REPLACEMENT, NO_CANDIDATES}
 
-# Shifts someone will actually work (count as hours and can overlap).
-COVERED_STATUSES = {SCHEDULED, REASSIGNED, RESCHEDULED}
+# Shifts waiting for an answer the supervisor must record.
+PENDING_STATUSES = {OFFERED, CLIENT_PENDING}
 
-# Shifts the supervisor has dealt with after a sickness.
+# Shifts someone will work. Pending offers count too: the cleaner's time is
+# reserved, so nobody else can be offered the same hours.
+COVERED_STATUSES = {SCHEDULED, REASSIGNED, RESCHEDULED, OFFERED, CLIENT_PENDING}
+
+# Shifts the supervisor has finished dealing with after a sickness.
 HANDLED_STATUSES = {REASSIGNED, RESCHEDULED, CANCELLED}
 
 # Finnish status labels for the UI.
@@ -37,7 +43,9 @@ STATUS_LABELS = {
     SCHEDULED: "Kunnossa",
     NEEDS_REPLACEMENT: "Tarvitsee sijaisen",
     NO_CANDIDATES: "Ei sijaista",
-    REASSIGNED: "Sijainen valittu",
+    OFFERED: "Odottaa siivoojaa",
+    CLIENT_PENDING: "Odottaa asiakasta",
+    REASSIGNED: "Sijainen vahvistettu",
     RESCHEDULED: "Siirretty",
     CANCELLED: "Peruttu",
 }
@@ -75,10 +83,21 @@ class Shift:
     end: datetime
     status: str = SCHEDULED
     checked_in_at: datetime | None = None
+    # Set when the shift is offered to a replacement, so a "no" can undo the offer.
+    original_cleaner_id: int | None = None
+    original_start: datetime | None = None
+    original_end: datetime | None = None
+    # Cleaners who said no to this shift; they are not suggested again.
+    declined_cleaner_ids: set[int] = field(default_factory=set)
 
     @property
     def hours(self) -> float:
         return (self.end - self.start).total_seconds() / 3600
+
+    @property
+    def is_moved(self) -> bool:
+        """True while the shift is offered at a different time than originally planned."""
+        return self.original_start is not None and self.original_start != self.start
 
 
 @dataclass
