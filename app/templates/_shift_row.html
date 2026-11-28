@@ -1,0 +1,12 @@
+{# One shift in the left list. Clicking loads it into the detail pane. #}
+<a class="shift-row status-{{ row.shift.status }} {% if selected and selected.shift.id == row.shift.id %}shift-row-active{% endif %}"
+   href="/?shift={{ row.shift.id }}">
+  <span class="time">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}</span>
+  <span class="shift-site">
+    <strong>{{ row.site.name }}</strong>
+    <span class="muted">
+      {{ row.cleaner.name if row.cleaner else "–" }}{% if row.cleaner_is_sick %} <span class="sick-tag">(sairas)</span>{% endif %}
+    </span>
+  </span>
+  <span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span>
+</a>

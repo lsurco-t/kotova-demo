@@ -79,3 +79,11 @@ def current_step(rows: list[ShiftRow]) -> int:
     if any(r.shift.status in HANDLED_STATUSES for r in rows):
         return 3
     return 1
+
+
+def select_row(rows: list[ShiftRow], requested_id: int | None) -> ShiftRow | None:
+    """The requested shift if it exists, else the first shift needing action, else None."""
+    by_id = {r.shift.id: r for r in rows}
+    if requested_id in by_id:
+        return by_id[requested_id]
+    return next((r for r in rows if r.needs_attention), None)

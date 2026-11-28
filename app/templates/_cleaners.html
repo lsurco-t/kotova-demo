@@ -1,0 +1,35 @@
+{# Right pane when no shift is selected: the cleaners, with the "mark sick" action. #}
+<header class="detail-head">
+  <div>
+    <h2>Siivoojat</h2>
+    <p class="muted">Kun siivooja ilmoittaa sairastuneensa, merkitse hänet sairaaksi. Sovellus etsii hänen
+      vuoroilleen sijaiset.</p>
+  </div>
+</header>
+<table class="cleaners">
+  <thead><tr><th>Nimi</th><th>Alue</th><th>Viikkotunnit</th><th></th></tr></thead>
+  <tbody>
+    {% for crow in cleaner_rows %}
+    {% set c = crow.cleaner %}
+    <tr>
+      <td><strong>{{ c.name }}</strong></td>
+      <td class="muted">{{ c.area }}</td>
+      <td>
+        <div class="hours">
+          <div class="hours-bar"><span style="width: {{ [100, (crow.week_hours / c.max_weekly_hours * 100) | round] | min }}%"></span></div>
+          <span class="hours-text">{{ '%g' % crow.week_hours }} / {{ '%g' % c.max_weekly_hours }} h</span>
+        </div>
+      </td>
+      <td class="action">
+        {% if c.is_sick %}
+        <span class="badge badge-sick">Sairas</span>
+        {% else %}
+        <form method="post" action="/cleaners/{{ c.id }}/sick" onsubmit="return confirm('Merkitäänkö {{ c.name }} sairaaksi?')">
+          <button class="btn btn-small" type="submit">Merkitse sairaaksi</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>

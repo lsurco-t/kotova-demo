@@ -13,7 +13,7 @@ from app import db
 from app.clock import local_now, local_today
 from app.config import LOG_ENTRIES_SHOWN
 from app.escalation import TimeSuggestion, cancellation_message, reschedule_message, suggest_time_slots
-from app.models import Cleaner, Shift, Site
+from app.models import SKILL_LABELS, Cleaner, Shift, Site
 from app.ranking import RankingResult, find_replacement_candidates, scoring_rules
 from app.schedule import (
     ShiftRow,
@@ -21,6 +21,7 @@ from app.schedule import (
     build_day_rows,
     current_step,
     finnish_date,
+    select_row,
     summarize_day,
 )
 from app.seed import DEMO_CLEANER_ID
@@ -50,9 +51,9 @@ class SuggestionView:
 
 
 @dataclass
-class CandidatesView:
+class ShiftDetail:
     row: ShiftRow
-    result: RankingResult
+    result: RankingResult | None       # None when the shift needs no action
     suggestions: list[SuggestionView]  # only filled when nobody can take the shift as is
     cancellation_message: str
 
@@ -85,16 +86,24 @@ def raise_if(problem: str | None) -> None:
 
 # --- use cases -----------------------------------------------------------
 
-def today_page(engine: Engine) -> dict:
-    """Everything the front page shows."""
+def today_page(engine: Engine, selected_shift_id: int | None = None, show_cleaners: bool = False) -> dict:
+    """Everything the front page shows.
+
+    The right-hand pane shows the selected shift, or the first shift needing
+    action, or the cleaner list when nothing needs action (step 1 of the demo).
+    """
     day = local_today()
-    shifts = db.load_shifts_for_day(engine, day)
-    cleaners = db.load_cleaners(engine)
+    shifts, cleaners = db.load_shifts_for_day(engine, day), db.load_cleaners(engine)
     rows = build_day_rows(shifts, db.load_sites(engine), cleaners)
+    selected = None if show_cleaners else select_row(rows, selected_shift_id)
     return {
         "day_label": finnish_date(day),
-        "rows": rows,
         "attention_rows": [r for r in rows if r.needs_attention],
+        "other_rows": [r for r in rows if not r.needs_attention],
+        "selected": selected,
+        "detail": shift_detail(selected, cleaners, shifts) if selected else None,
+        "show_cleaners": show_cleaners,
+        "skill_labels": SKILL_LABELS,
         "summary": summarize_day(rows),
         "step": current_step(rows),
         "demo_cleaner": next((c for c in cleaners if c.id == DEMO_CLEANER_ID and not c.is_sick), None),
@@ -112,15 +121,15 @@ def mark_cleaner_sick(engine: Engine, cleaner_id: int) -> None:
     db.save_plan(engine, plan, local_now())
 
 
-def replacement_candidates(engine: Engine, shift_id: int) -> CandidatesView:
-    shift = get_shift(engine, shift_id)
-    site = get_site(engine, shift.site_id)
-    cleaners = db.load_cleaners(engine)
-    day_shifts = db.load_shifts_for_day(engine, shift.start.date())
+def shift_detail(row: ShiftRow, cleaners: list[Cleaner], day_shifts: list[Shift]) -> ShiftDetail:
+    """Candidates for the selected shift; other times and client messages if nobody can take it."""
+    shift, site = row.shift, row.site
+    if not row.needs_attention:
+        return ShiftDetail(row=row, result=None, suggestions=[], cancellation_message="")
     result = find_replacement_candidates(shift, site, cleaners, day_shifts)
     suggestions = [] if result.has_candidates else suggest_time_slots(shift, site, cleaners, day_shifts)
-    return CandidatesView(
-        row=build_day_rows([shift], [site], cleaners)[0],
+    return ShiftDetail(
+        row=row,
         result=result,
         suggestions=[SuggestionView(s, reschedule_message(shift, site, s.start, s.end)) for s in suggestions],
         cancellation_message=cancellation_message(shift, site),

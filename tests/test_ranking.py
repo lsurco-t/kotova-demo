@@ -120,8 +120,9 @@ def test_score_zero_and_reasons_for_missing_skill_and_high_hours():
     target = make_shift(1, 1, "08:00", "10:00")
     candidate = score_candidate(cleaner, target, SITE, [target])
     assert candidate.score == 0
-    assert "+0 ei osaamista: ikkunanpesu" in candidate.reasons
-    assert any("paljon tunteja" in r for r in candidate.reasons)
+    texts = [str(r) for r in candidate.reasons]
+    assert "+0 ei osaamista: ikkunanpesu" in texts
+    assert any("paljon tunteja" in t for t in texts)
 
 
 def test_skill_ignored_when_site_needs_no_skill():
@@ -130,7 +131,7 @@ def test_skill_ignored_when_site_needs_no_skill():
     target = make_shift(1, 1, "08:00", "10:00", site_id=2)
     candidate = score_candidate(cleaner, target, site, [target])
     assert candidate.score == 0
-    assert not any("osaa" in r for r in candidate.reasons)
+    assert not any("osaa" in str(r) for r in candidate.reasons)
 
 
 @pytest.mark.parametrize(
@@ -226,3 +227,10 @@ def test_scoring_rules_text_matches_config_weights():
         config.POINTS_MEDIUM_HOURS,
     ]
     assert "50 %" in rules[3][0] and "80 %" in rules[4][0]
+
+
+def test_reasons_have_short_tags_for_the_ui():
+    cleaner = Cleaner(2, "B", "Helsinki-keskusta", {"window"}, 37.5, 0, {1})
+    target = make_shift(1, 1, "08:00", "10:00")
+    tags = [r.tag for r in score_candidate(cleaner, target, SITE, [target]).reasons]
+    assert tags == ["kohde tuttu", "ikkunanpesu", "sama alue", "2 / 37.5 h"]

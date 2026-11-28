@@ -10,15 +10,24 @@ from datetime import datetime
 from app import config
 from app.models import COVERED_STATUSES, SKILL_LABELS, Cleaner, Shift, Site
 
-# One scoring rule's result: points and the reason shown in the UI.
-RuleResult = tuple[int, str | None]
+
+@dataclass
+class Reason:
+    """One scoring rule's result, shown as a short tag with the full text on hover."""
+
+    points: int
+    tag: str    # e.g. "kohde tuttu"
+    text: str   # e.g. "on työskennellyt kohteessa aiemmin"
+
+    def __str__(self) -> str:
+        return f"+{self.points} {self.text}"
 
 
 @dataclass
 class Candidate:
     cleaner: Cleaner
     score: int
-    reasons: list[str] = field(default_factory=list)
+    reasons: list[Reason] = field(default_factory=list)
 
 
 @dataclass
@@ -91,37 +100,38 @@ def exclusion_reason(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) -> str
     return None
 
 
-# --- scoring rules (each returns points and a reason) ------------------------
+# --- scoring rules (each returns a Reason, or None when the rule does not apply) ---
 
-def site_history_points(cleaner: Cleaner, site: Site) -> RuleResult:
+def site_history_points(cleaner: Cleaner, site: Site) -> Reason | None:
     if site.id in cleaner.past_site_ids:
-        return config.POINTS_WORKED_AT_SITE, "on työskennellyt kohteessa aiemmin"
-    return 0, None
+        return Reason(config.POINTS_WORKED_AT_SITE, "kohde tuttu", "on työskennellyt kohteessa aiemmin")
+    return None
 
 
-def skill_points(cleaner: Cleaner, site: Site) -> RuleResult:
+def skill_points(cleaner: Cleaner, site: Site) -> Reason | None:
     if not site.required_skill:
-        return 0, None
+        return None
     label = SKILL_LABELS.get(site.required_skill, site.required_skill)
     if site.required_skill in cleaner.skills:
-        return config.POINTS_HAS_SKILL, f"osaa: {label}"
-    return 0, f"ei osaamista: {label}"
+        return Reason(config.POINTS_HAS_SKILL, label, f"osaa: {label}")
+    return Reason(0, f"ei {label}a", f"ei osaamista: {label}")
 
 
-def area_points(cleaner: Cleaner, site: Site) -> RuleResult:
+def area_points(cleaner: Cleaner, site: Site) -> Reason | None:
     if cleaner.area == site.area:
-        return config.POINTS_SAME_AREA, f"asuu samalla alueella ({site.area})"
-    return 0, None
+        return Reason(config.POINTS_SAME_AREA, "sama alue", f"asuu samalla alueella ({site.area})")
+    return None
 
 
-def hours_points(cleaner: Cleaner, hours_after: float) -> RuleResult:
+def hours_points(cleaner: Cleaner, hours_after: float) -> Reason:
     load = hours_after / cleaner.max_weekly_hours
-    text = f"{hours_text(hours_after, cleaner)} viikolla"
+    tag = hours_text(hours_after, cleaner)
+    text = f"{tag} viikolla"
     if load <= config.LOW_LOAD_RATIO:
-        return config.POINTS_LOW_HOURS, f"vähän tunteja ({text})"
+        return Reason(config.POINTS_LOW_HOURS, tag, f"vähän tunteja ({text})")
     if load <= config.MEDIUM_LOAD_RATIO:
-        return config.POINTS_MEDIUM_HOURS, f"kohtuullisesti tunteja ({text})"
-    return 0, f"paljon tunteja ({text})"
+        return Reason(config.POINTS_MEDIUM_HOURS, tag, f"kohtuullisesti tunteja ({text})")
+    return Reason(0, tag, f"paljon tunteja ({text})")
 
 
 def score_candidate(cleaner: Cleaner, shift: Shift, site: Site, shifts: list[Shift]) -> Candidate:
@@ -132,8 +142,8 @@ def score_candidate(cleaner: Cleaner, shift: Shift, site: Site, shifts: list[Shi
         area_points(cleaner, site),
         hours_points(cleaner, hours_after_taking(cleaner, shift, shifts)),
     ]
-    reasons = [f"+{points} {reason}" for points, reason in results if reason]
-    return Candidate(cleaner=cleaner, score=sum(p for p, _ in results), reasons=reasons)
+    reasons = [r for r in results if r is not None]
+    return Candidate(cleaner=cleaner, score=sum(r.points for r in reasons), reasons=reasons)
 
 
 # --- main entry point ----------------------------------------------------

@@ -1,149 +1,91 @@
 {% extends "base.html" %}
 {% block title %}Tänään{% endblock %}
-{% block content %}
-<section class="hero">
-  <div class="hero-top">
-    <div>
-      <p class="eyebrow">{{ day_label }}</p>
-      <h1>Päivän siivousvuorot</h1>
-    </div>
-    <form method="post" action="/demo/reset"
-          onsubmit="return confirm('Nollataanko demo? Kaikki muutokset poistetaan.')">
-      <button class="btn btn-ghost" type="submit">Nollaa demo</button>
-    </form>
-  </div>
-  <div class="stats">
-    <div class="stat"><span class="stat-value">{{ summary.shift_count }}</span><span>vuoroa</span></div>
-    <div class="stat"><span class="stat-value">{{ summary.site_count }}</span><span>kohdetta</span></div>
-    <div class="stat {% if summary.attention_count %}stat-alert{% endif %}">
-      <span class="stat-value">{{ summary.attention_count }}</span><span>vaatii toimia</span>
-    </div>
-  </div>
-</section>
 
-<ol class="steps">
-  {% for label in ["Merkitse siivooja sairaaksi", "Valitse sijainen, siirrä tai peru vuoro", "Valmis – muutos kirjattu lokiin"] %}
-  <li class="step {% if loop.index == step %}step-active{% elif loop.index < step %}step-done{% endif %}">
-    <span class="step-number">{{ loop.index }}</span> {{ label }}
-  </li>
-  {% endfor %}
-</ol>
-
-{% if demo_cleaner and step == 1 %}
-<section class="hint">
-  <div>
-    <strong>Kokeile:</strong> {{ demo_cleaner.name }} soitti aamulla ja on sairas.
-    Merkitse hänet sairaaksi, niin sovellus etsii hänen vuoroilleen sijaiset.
-  </div>
-  <form method="post" action="/cleaners/{{ demo_cleaner.id }}/sick">
-    <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi</button>
+{% block topbar_extra %}
+<div class="topbar-right">
+  <span class="day">{{ day_label }}</span>
+  <span class="totals">
+    {{ summary.shift_count }} vuoroa · {{ summary.site_count }} kohdetta ·
+    <span class="{% if summary.attention_count %}totals-alert{% endif %}">{{ summary.attention_count }} vaatii toimia</span>
+  </span>
+  <form method="post" action="/demo/reset" onsubmit="return confirm('Nollataanko demo? Kaikki muutokset poistetaan.')">
+    <button class="btn btn-ghost-light" type="submit">Nollaa demo</button>
   </form>
-</section>
-{% endif %}
+</div>
+{% endblock %}
 
-<details class="card explainer">
-  <summary>Miten sijaiset valitaan?</summary>
-  <div class="explainer-body">
-    <p><strong>Pois suljetaan</strong> siivooja, joka on sairas, jolla on päällekkäinen vuoro
-      tai jonka viikkotunnit ylittyisivät. Muut saavat pisteitä:</p>
-    <table class="rules">
-      {% for text, points in scoring_rules %}
-      <tr><td>{{ text }}</td><td class="points">+{{ points }}</td></tr>
-      {% endfor %}
-    </table>
-    <p class="muted">Tasapisteissä etusijalla on se, jolla on vähemmän tunteja tällä viikolla.
-      Jos kukaan ei voi ottaa vuoroa, sovellus ehdottaa aikaisempaa tai myöhempää aikaa
-      ja valmiin viestin asiakkaalle.</p>
+{% block content %}
+{# --- Guide: where you are in the demo, and the next action --- #}
+<section class="guide">
+  <ol class="steps">
+    {% for label in ["Merkitse sairaaksi", "Ratkaise vuorot", "Valmis"] %}
+    <li class="{% if loop.index == step %}step-active{% elif loop.index < step %}step-done{% endif %}">
+      <span class="step-number">{% if loop.index < step %}✓{% else %}{{ loop.index }}{% endif %}</span>{{ label }}
+    </li>
+    {% endfor %}
+  </ol>
+  <div class="guide-action">
+    {% if step == 1 and demo_cleaner %}
+    <span>Kokeile: {{ demo_cleaner.name }} soitti aamulla sairaaksi.</span>
+    <form method="post" action="/cleaners/{{ demo_cleaner.id }}/sick">
+      <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi →</button>
+    </form>
+    {% elif step == 2 %}
+    <span>Valitse vuoro listasta ja ratkaise se: valitse sijainen, siirrä tai peru vuoro.</span>
+    {% elif step == 3 %}
+    <span>Kaikki vuorot hoidettu. Muutokset näkyvät lokissa.</span>
+    {% else %}
+    <span>Merkitse siivooja sairaaksi Siivoojat-välilehdeltä.</span>
+    {% endif %}
   </div>
+</section>
+
+{# --- Latest change always visible; the full log opens below --- #}
+<details class="logbar">
+  <summary>
+    {% if log %}
+    <span class="log-time">{{ log[0].created_at.strftime('%H:%M') }}</span>
+    <span class="log-latest">{{ log[0].message }}</span>
+    {% else %}
+    <span class="log-latest muted">Ei muutoksia vielä.</span>
+    {% endif %}
+    <span class="log-toggle">Loki ({{ log | length }})</span>
+  </summary>
+  <ol class="log">
+    {% for entry in log %}
+    <li><span class="log-time">{{ entry.created_at.strftime('%H:%M') }}</span> {{ entry.message }}</li>
+    {% endfor %}
+  </ol>
 </details>
 
-{% if attention_rows %}
-<section class="card card-alert">
-  <h2>Sijaista tarvitaan</h2>
-  {% for row in attention_rows %}
-  <article class="replacement replacement-{{ row.shift.status }}">
-    <header class="replacement-head">
-      <div>
-        <strong>{{ row.site.name }}</strong>
-        <span class="muted">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}
-          · {{ row.site.area }} · sairastunut: {{ row.cleaner.name if row.cleaner else "–" }}</span>
-      </div>
-      <span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span>
-    </header>
-    <div hx-get="/shifts/{{ row.shift.id }}/candidates" hx-trigger="load" hx-swap="innerHTML">
-      <p class="muted">Haetaan sijaisehdotuksia…</p>
+{# --- Work area: list on the left, selected item on the right.
+     Links in the list load the same page, and HTMX swaps only this block (no full reload).
+     Forms (Valitse, Siirrä, Peru) are not boosted: they reload the page so the log and totals update. --- #}
+<div id="workspace" class="workspace">
+  <nav class="list-pane card"
+       hx-boost="true" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML show:none">
+    <div class="tabs">
+      <a href="/" class="{% if not show_cleaners %}tab-active{% endif %}">Vuorot</a>
+      <a href="/?view=cleaners" class="{% if show_cleaners %}tab-active{% endif %}">Siivoojat</a>
     </div>
-  </article>
-  {% endfor %}
-</section>
-{% endif %}
 
-<div class="layout">
-  <section class="card">
-    <h2>Vuorot</h2>
-    {% if rows %}
-    <table class="shifts">
-      <thead>
-        <tr><th>Aika</th><th>Kohde</th><th>Siivooja</th><th>Tila</th></tr>
-      </thead>
-      <tbody>
-        {% for row in rows %}
-        <tr class="row-{{ row.shift.status }}">
-          <td class="time">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}</td>
-          <td>
-            <strong>{{ row.site.name }}</strong>
-            <span class="muted">{{ row.site.area }}</span>
-          </td>
-          <td>
-            {{ row.cleaner.name if row.cleaner else "–" }}
-            {% if row.cleaner_is_sick %}<span class="sick-tag">(sairas)</span>{% endif %}
-          </td>
-          <td><span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
+    {% if attention_rows %}
+    <h3 class="list-title list-title-alert">Vaatii toimia ({{ attention_rows | length }})</h3>
+    {% for row in attention_rows %}{% include "_shift_row.html" %}{% endfor %}
+    {% endif %}
+
+    <h3 class="list-title">{% if attention_rows %}Muut vuorot{% else %}Päivän vuorot{% endif %} ({{ other_rows | length }})</h3>
+    {% for row in other_rows %}{% include "_shift_row.html" %}{% else %}
     <p class="empty">Ei vuoroja tälle päivälle. Paina "Nollaa demo" ladataksesi tämän päivän vuorot.</p>
+    {% endfor %}
+  </nav>
+
+  <section class="detail-pane card">
+    {% if detail %}
+      {% include "_shift_detail.html" %}
+    {% else %}
+      {% include "_cleaners.html" %}
     {% endif %}
   </section>
-
-  <aside>
-    <section class="card">
-      <h2>Siivoojat</h2>
-      <ul class="cleaners">
-        {% for crow in cleaner_rows %}
-        {% set c = crow.cleaner %}
-        <li>
-          <div>
-            <strong>{{ c.name }}</strong>
-            <span class="muted">{{ c.area }} · {{ '%g' % crow.week_hours }} / {{ '%g' % c.max_weekly_hours }} h</span>
-          </div>
-          {% if c.is_sick %}
-          <span class="badge badge-sick">Sairas</span>
-          {% else %}
-          <form method="post" action="/cleaners/{{ c.id }}/sick"
-                onsubmit="return confirm('Merkitäänkö {{ c.name }} sairaaksi?')">
-            <button class="btn btn-small" type="submit">Merkitse sairaaksi</button>
-          </form>
-          {% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-    </section>
-
-    <section class="card">
-      <h2>Loki</h2>
-      {% if log %}
-      <ol class="log">
-        {% for entry in log %}
-        <li><span class="time">{{ entry.created_at.strftime('%H:%M') }}</span> {{ entry.message }}</li>
-        {% endfor %}
-      </ol>
-      {% else %}
-      <p class="empty">Ei muutoksia vielä.</p>
-      {% endif %}
-    </section>
-  </aside>
 </div>
 {% endblock %}

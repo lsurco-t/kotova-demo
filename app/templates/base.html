@@ -19,13 +19,12 @@
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <a class="brand" href="/">Siivousvuorot</a>
-      <span class="demo-tag">Demo · keksitty data</span>
+      <a class="brand" href="/">Siivousvuorot <span class="demo-tag">Demo · keksitty data</span></a>
+      {% block topbar_extra %}{% endblock %}
     </div>
   </header>
   <main class="wrap">
     {% block content %}{% endblock %}
   </main>
-  <footer class="wrap footer">Esimerkkisovellus. Kaikki nimet ja kohteet ovat keksittyjä.</footer>
 </body>
 </html>

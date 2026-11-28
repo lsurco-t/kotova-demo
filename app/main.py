@@ -38,7 +38,6 @@ def create_app(database_url: str | None = None) -> FastAPI:
 def register_routes(app: FastAPI) -> None:
     app.add_api_route("/", today_view, methods=["GET"], response_class=HTMLResponse)
     app.add_api_route("/cleaners/{cleaner_id}/sick", mark_sick, methods=["POST"])
-    app.add_api_route("/shifts/{shift_id}/candidates", candidates_partial, methods=["GET"])
     app.add_api_route("/shifts/{shift_id}/assign", assign, methods=["POST"])
     app.add_api_route("/shifts/{shift_id}/reschedule", reschedule, methods=["POST"])
     app.add_api_route("/shifts/{shift_id}/cancel", cancel, methods=["POST"])
@@ -52,19 +51,14 @@ def back_to_front_page() -> RedirectResponse:
 
 # --- routes --------------------------------------------------------------
 
-def today_view(request: Request) -> HTMLResponse:
-    context = services.today_page(request.app.state.engine)
+def today_view(request: Request, shift: int | None = None, view: str | None = None) -> HTMLResponse:
+    context = services.today_page(request.app.state.engine, shift, show_cleaners=view == "cleaners")
     return templates.TemplateResponse(request, "today.html", context)
 
 
 def mark_sick(request: Request, cleaner_id: int) -> RedirectResponse:
     services.mark_cleaner_sick(request.app.state.engine, cleaner_id)
     return back_to_front_page()
-
-
-def candidates_partial(request: Request, shift_id: int) -> HTMLResponse:
-    view = services.replacement_candidates(request.app.state.engine, shift_id)
-    return templates.TemplateResponse(request, "_candidates.html", {"view": view})
 
 
 def assign(request: Request, shift_id: int, cleaner_id: Annotated[int, Form()]) -> RedirectResponse:

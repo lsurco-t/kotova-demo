@@ -1,0 +1,120 @@
+{# Right pane: the selected shift and what the supervisor can do about it. #}
+{% set row = detail.row %}
+{% set shift = row.shift %}
+{% set result = detail.result %}
+<header class="detail-head">
+  <div>
+    <h2>{{ row.site.name }}</h2>
+    <p class="muted">
+      {{ shift.start.strftime('%H:%M') }}–{{ shift.end.strftime('%H:%M') }} · {{ row.site.area }}
+      {% if row.site.required_skill %} · vaatii: {{ skill_labels[row.site.required_skill] }}{% endif %}
+      · {% if row.cleaner_is_sick %}sairastunut: {% endif %}{{ row.cleaner.name if row.cleaner else "–" }}
+    </p>
+  </div>
+  <span class="badge badge-{{ shift.status }}">{{ row.status_label }}</span>
+</header>
+
+{% if result is none %}
+<p class="ok-note">Vuoro on hoidossa, toimenpiteitä ei tarvita.</p>
+
+{% elif result.has_candidates %}
+<p class="lead">Sijaisehdotukset parhaasta alkaen. Vie hiiri perusteen päälle nähdäksesi selityksen.</p>
+<table class="candidates">
+  <thead><tr><th>#</th><th>Siivooja</th><th>Perusteet</th><th class="num">Pisteet</th><th></th></tr></thead>
+  <tbody>
+    {% for cand in result.candidates %}
+    <tr class="{% if loop.first %}candidate-best{% endif %}">
+      <td class="rank">{{ loop.index }}</td>
+      <td>
+        <strong>{{ cand.cleaner.name }}</strong>
+        {% if loop.first %}<span class="badge badge-best">Paras</span>{% endif %}
+      </td>
+      <td>
+        <div class="tags">
+          {% for reason in cand.reasons %}
+          <span class="tag {% if reason.points %}tag-plus{% endif %}" title="{{ reason }}">{{ reason.tag }} +{{ reason.points }}</span>
+          {% endfor %}
+        </div>
+      </td>
+      <td class="num score">{{ cand.score }}</td>
+      <td class="action">
+        <form method="post" action="/shifts/{{ shift.id }}/assign">
+          <input type="hidden" name="cleaner_id" value="{{ cand.cleaner.id }}">
+          <button class="btn btn-small-solid" type="submit">Valitse</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% else %}
+<p class="no-candidates">Kukaan ei voi ottaa vuoroa tähän aikaan. Valitse toinen aika tai peru vuoro.</p>
+<div class="options">
+  <section class="option">
+    <h3>Siirrä toiseen aikaan</h3>
+    {% if detail.suggestions %}
+    <ul class="slots">
+      {% for item in detail.suggestions %}
+      {% set sug = item.suggestion %}
+      <li>
+        <div class="slot-main">
+          <span><strong>klo {{ sug.start.strftime('%H:%M') }}–{{ sug.end.strftime('%H:%M') }}</strong>
+            · {{ sug.candidate.cleaner.name }}</span>
+          <form method="post" action="/shifts/{{ shift.id }}/reschedule">
+            <input type="hidden" name="start" value="{{ sug.start.strftime('%H:%M') }}">
+            <input type="hidden" name="cleaner_id" value="{{ sug.candidate.cleaner.id }}">
+            <button class="btn btn-small-solid" type="submit">Siirrä ja valitse</button>
+          </form>
+        </div>
+        <details class="message">
+          <summary>Viesti asiakkaalle</summary>
+          <textarea rows="6">{{ item.client_message }}</textarea>
+          <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Kukaan ei vapaudu tänään vuoron mittaiseksi ajaksi.</p>
+    {% endif %}
+  </section>
+
+  <section class="option">
+    <h3>Peru vuoro</h3>
+    <details class="message" open>
+      <summary>Viesti asiakkaalle</summary>
+      <textarea rows="6">{{ detail.cancellation_message }}</textarea>
+      <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
+    </details>
+    <form method="post" action="/shifts/{{ shift.id }}/cancel"
+          onsubmit="return confirm('Perutaanko vuoro? Merkitse vasta kun viesti on lähetetty asiakkaalle.')">
+      <button class="btn btn-danger" type="submit">Peru – asiakkaalle ilmoitettu</button>
+    </form>
+  </section>
+</div>
+<p class="muted small">Demo ei lähetä viestejä: kopioi viesti ja lähetä se asiakkaalle itse.</p>
+{% endif %}
+
+{% if result %}
+<div class="detail-foot">
+  {% if result.excluded %}
+  <details class="more">
+    <summary>Pois suljetut ({{ result.excluded | length }})</summary>
+    <ul>
+      {% for ex in result.excluded %}<li><strong>{{ ex.cleaner.name }}</strong>: {{ ex.reason }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  <details class="more">
+    <summary>Miten pisteet lasketaan?</summary>
+    <p>Pois suljetaan siivooja, joka on sairas, jolla on päällekkäinen vuoro tai jonka viikkotunnit ylittyisivät.
+      Muut saavat pisteitä:</p>
+    <table class="rules">
+      {% for text, points in scoring_rules %}<tr><td>{{ text }}</td><td class="num">+{{ points }}</td></tr>{% endfor %}
+    </table>
+    <p class="muted">Tasapisteissä etusijalla on se, jolla on vähemmän tunteja. Jos kukaan ei voi ottaa vuoroa,
+      sovellus ehdottaa lähimpiä aikoja, joihin joku vapautuu.</p>
+  </details>
+</div>
+{% endif %}
