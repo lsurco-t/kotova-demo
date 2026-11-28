@@ -1,0 +1,97 @@
+/* Colours and fonts follow kotova.fi (navy + blue, light background, green accent). */
+:root {
+  --navy: #000c54;
+  --blue: #213f80;
+  --bg: #f7fafd;
+  --white: #ffffff;
+  --text: #1d2433;
+  --muted: #6b7280;
+  --line: #e3e9f2;
+  --green: #61ce70;
+  --green-bg: #e8f8ea;
+  --red: #c62828;
+  --red-bg: #fdecec;
+  --amber: #b26a00;
+  --amber-bg: #fff4e0;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Roboto", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+h1, h2, h3, .brand, .stat-value {
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  color: var(--navy);
+  margin: 0;
+}
+h1 { font-size: 2rem; font-weight: 800; }
+h2 { font-size: 1.25rem; font-weight: 800; margin-bottom: 1rem; }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 1.25rem; }
+
+/* Top bar */
+.topbar { background: var(--navy); color: var(--white); }
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.brand { color: var(--white); font-size: 1.3rem; font-weight: 800; text-decoration: none; }
+.demo-tag {
+  font-size: 0.8rem; padding: 0.2rem 0.7rem; border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Hero with day summary */
+.hero { padding: 2rem 0 1.5rem; }
+.eyebrow { margin: 0 0 0.25rem; color: var(--blue); font-weight: 500; text-transform: capitalize; }
+.stats { display: flex; gap: 1rem; margin-top: 1.25rem; flex-wrap: wrap; }
+.stat {
+  background: var(--white); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.9rem 1.2rem; min-width: 140px; display: flex; flex-direction: column;
+}
+.stat-value { font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
+.stat-alert { border-color: var(--red); }
+.stat-alert .stat-value { color: var(--red); }
+
+/* Cards */
+.card {
+  background: var(--white); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: 0 2px 8px rgba(0, 12, 84, 0.04);
+}
+
+/* Shift table */
+.shifts { width: 100%; border-collapse: collapse; }
+.shifts th {
+  text-align: left; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--muted); border-bottom: 2px solid var(--line); padding: 0.5rem 0.75rem;
+}
+.shifts td { padding: 0.7rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.shifts td strong { display: block; color: var(--navy); }
+.time { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
+.muted { color: var(--muted); font-size: 0.85rem; }
+.row-alert td:first-child { box-shadow: inset 4px 0 0 var(--red); }
+.row-alert { background: var(--red-bg); }
+.empty { color: var(--muted); }
+
+/* Status badges */
+.badge {
+  display: inline-block; font-size: 0.8rem; font-weight: 500; white-space: nowrap;
+  padding: 0.15rem 0.6rem; border-radius: 4px;
+}
+.badge-scheduled { background: var(--green-bg); color: #237a30; }
+.badge-reassigned { background: #e6ecf7; color: var(--blue); }
+.badge-needs_replacement { background: var(--amber-bg); color: var(--amber); }
+.badge-no_candidates { background: var(--red); color: var(--white); }
+
+.footer { color: var(--muted); font-size: 0.8rem; padding: 1rem 1.25rem 2rem; }
+
+@media (max-width: 640px) {
+  .shifts thead { display: none; }
+  .shifts tr { display: block; border-bottom: 1px solid var(--line); padding: 0.5rem 0; }
+  .shifts td { display: block; border: 0; padding: 0.15rem 0.5rem; }
+}

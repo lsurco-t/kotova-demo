@@ -8,6 +8,7 @@ Built so the demo shows every case when Matti is marked sick:
 
 from datetime import date, datetime, time
 
+from app.clock import local_today
 from app.config import DEFAULT_MAX_WEEKLY_HOURS as FULL_TIME
 from app.models import Cleaner, Shift, Site
 
@@ -54,7 +55,7 @@ def make_sites() -> list[Site]:
 
 
 def make_shifts(day: date | None = None) -> list[Shift]:
-    day = day or date.today()
+    day = day or local_today()
 
     def at(hhmm: str) -> datetime:
         h, m = map(int, hhmm.split(":"))

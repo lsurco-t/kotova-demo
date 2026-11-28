@@ -21,6 +21,14 @@ NEEDS_REPLACEMENT = "needs_replacement"  # cleaner is sick, nobody picked yet
 NO_CANDIDATES = "no_candidates"    # cleaner is sick and nobody can take it
 REASSIGNED = "reassigned"          # replacement picked by the supervisor
 
+# Finnish status labels for the UI.
+STATUS_LABELS = {
+    SCHEDULED: "Kunnossa",
+    NEEDS_REPLACEMENT: "Tarvitsee sijaisen",
+    NO_CANDIDATES: "Ei sijaista",
+    REASSIGNED: "Sijainen valittu",
+}
+
 
 @dataclass
 class Cleaner:

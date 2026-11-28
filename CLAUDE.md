@@ -27,6 +27,7 @@ Read PROJECT.md for what to build. These rules apply to all code.
 
 ## Working with me
 - Keep it simple. Prefer the plain solution over a clever one.
-- Do not add libraries or features that PROJECT.md does not ask for.
+- Do not add libraries PROJECT.md does not ask for, unless needed for a stated requirement. Tell me why first.
+- Do not add features that PROJECT.md does not ask for.
 - Explain each non-obvious choice in 1-2 sentences.
 - If a rule here conflicts with a task, tell me instead of silently breaking it.

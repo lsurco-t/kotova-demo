@@ -1,0 +1,41 @@
+from datetime import date, datetime
+
+from app.models import NEEDS_REPLACEMENT, NO_CANDIDATES, Cleaner, Shift, Site
+from app.schedule import build_day_rows, finnish_date, summarize_day
+
+SITES = [Site(1, "B-kohde", "Espoo", "Espoo"), Site(2, "A-kohde", "Vantaa", "Vantaa")]
+CLEANERS = [Cleaner(1, "Matti", "Vantaa")]
+
+
+def at(hour: int) -> datetime:
+    return datetime(2026, 12, 1, hour)
+
+
+def test_rows_are_sorted_by_start_time_then_site_name():
+    shifts = [Shift(1, 1, 1, at(10), at(12)), Shift(2, 1, 1, at(8), at(9)), Shift(3, 2, 1, at(10), at(11))]
+    rows = build_day_rows(shifts, SITES, CLEANERS)
+    assert [r.shift.id for r in rows] == [2, 3, 1]
+
+
+def test_row_without_cleaner_has_none():
+    rows = build_day_rows([Shift(1, 1, None, at(8), at(9))], SITES, CLEANERS)
+    assert rows[0].cleaner is None
+
+
+def test_summary_counts_shifts_sites_and_attention():
+    shifts = [
+        Shift(1, 1, 1, at(8), at(9)),
+        Shift(2, 1, 1, at(10), at(11), status=NEEDS_REPLACEMENT),
+        Shift(3, 2, 1, at(12), at(13), status=NO_CANDIDATES),
+    ]
+    summary = summarize_day(build_day_rows(shifts, SITES, CLEANERS))
+    assert (summary.shift_count, summary.site_count, summary.attention_count) == (3, 2, 2)
+
+
+def test_summary_of_empty_day_is_zero():
+    summary = summarize_day([])
+    assert (summary.shift_count, summary.site_count, summary.attention_count) == (0, 0, 0)
+
+
+def test_finnish_date_has_weekday_and_date():
+    assert finnish_date(date(2026, 12, 3)) == "torstai 3.12.2026"

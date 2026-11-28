@@ -1,0 +1,163 @@
+"""Database access with SQLAlchemy Core.
+
+The same code runs on local SQLite and on Aiven PostgreSQL; only the
+DATABASE_URL changes. Rows are converted to the plain dataclasses in
+models.py so the rest of the app never sees database objects.
+"""
+
+import os
+from datetime import date, datetime, time, timedelta
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Engine,
+    Float,
+    ForeignKey,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    create_engine,
+    func,
+    insert,
+    select,
+)
+
+from app import seed
+from app.models import Cleaner, Shift, Site
+
+DEFAULT_DATABASE_URL = "sqlite:///kotova.db"
+
+metadata = MetaData()
+
+cleaners_table = Table(
+    "cleaners",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("name", String, nullable=False),
+    Column("area", String, nullable=False),
+    Column("skills", JSON, nullable=False),  # list of skill keys
+    Column("max_weekly_hours", Float, nullable=False),
+    Column("hours_before_today", Float, nullable=False),
+    Column("past_site_ids", JSON, nullable=False),  # list of site ids
+    Column("is_sick", Boolean, nullable=False, default=False),
+)
+
+sites_table = Table(
+    "sites",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("name", String, nullable=False),
+    Column("city", String, nullable=False),
+    Column("area", String, nullable=False),
+    Column("required_skill", String, nullable=True),
+)
+
+shifts_table = Table(
+    "shifts",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("site_id", ForeignKey("sites.id"), nullable=False),
+    Column("cleaner_id", ForeignKey("cleaners.id"), nullable=True),
+    Column("starts_at", DateTime, nullable=False),  # "end" is reserved in SQL
+    Column("ends_at", DateTime, nullable=False),
+    Column("status", String, nullable=False),
+    Column("checked_in_at", DateTime, nullable=True),
+)
+
+
+# --- setup ---------------------------------------------------------------
+
+def database_url() -> str:
+    return os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
+
+
+def make_engine(url: str) -> Engine:
+    return create_engine(url)
+
+
+def init_db(engine: Engine) -> None:
+    """Create tables and load the fake data if the database is empty."""
+    metadata.create_all(engine)
+    if is_empty(engine):
+        insert_seed_data(engine)
+
+
+def is_empty(engine: Engine) -> bool:
+    with engine.connect() as conn:
+        return conn.scalar(select(func.count()).select_from(cleaners_table)) == 0
+
+
+def insert_seed_data(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(insert(cleaners_table), [cleaner_to_row(c) for c in seed.make_cleaners()])
+        conn.execute(insert(sites_table), [site_to_row(s) for s in seed.make_sites()])
+        conn.execute(insert(shifts_table), [shift_to_row(s) for s in seed.make_shifts()])
+
+
+# --- row <-> dataclass conversion ---------------------------------------
+
+def cleaner_to_row(c: Cleaner) -> dict:
+    return {
+        "id": c.id, "name": c.name, "area": c.area, "skills": sorted(c.skills),
+        "max_weekly_hours": c.max_weekly_hours, "hours_before_today": c.hours_before_today,
+        "past_site_ids": sorted(c.past_site_ids), "is_sick": c.is_sick,
+    }
+
+
+def row_to_cleaner(r) -> Cleaner:
+    return Cleaner(
+        id=r.id, name=r.name, area=r.area, skills=set(r.skills),
+        max_weekly_hours=r.max_weekly_hours, hours_before_today=r.hours_before_today,
+        past_site_ids=set(r.past_site_ids), is_sick=r.is_sick,
+    )
+
+
+def site_to_row(s: Site) -> dict:
+    return {"id": s.id, "name": s.name, "city": s.city, "area": s.area, "required_skill": s.required_skill}
+
+
+def row_to_site(r) -> Site:
+    return Site(id=r.id, name=r.name, city=r.city, area=r.area, required_skill=r.required_skill)
+
+
+def shift_to_row(s: Shift) -> dict:
+    return {
+        "id": s.id, "site_id": s.site_id, "cleaner_id": s.cleaner_id, "starts_at": s.start,
+        "ends_at": s.end, "status": s.status, "checked_in_at": s.checked_in_at,
+    }
+
+
+def row_to_shift(r) -> Shift:
+    return Shift(
+        id=r.id, site_id=r.site_id, cleaner_id=r.cleaner_id, start=r.starts_at,
+        end=r.ends_at, status=r.status, checked_in_at=r.checked_in_at,
+    )
+
+
+# --- queries -------------------------------------------------------------
+
+def load_cleaners(engine: Engine) -> list[Cleaner]:
+    with engine.connect() as conn:
+        rows = conn.execute(select(cleaners_table).order_by(cleaners_table.c.name))
+        return [row_to_cleaner(r) for r in rows]
+
+
+def load_sites(engine: Engine) -> list[Site]:
+    with engine.connect() as conn:
+        rows = conn.execute(select(sites_table).order_by(sites_table.c.id))
+        return [row_to_site(r) for r in rows]
+
+
+def load_shifts_for_day(engine: Engine, day: date) -> list[Shift]:
+    start = datetime.combine(day, time.min)
+    query = (
+        select(shifts_table)
+        .where(shifts_table.c.starts_at >= start, shifts_table.c.starts_at < start + timedelta(days=1))
+        .order_by(shifts_table.c.starts_at, shifts_table.c.id)
+    )
+    with engine.connect() as conn:
+        return [row_to_shift(r) for r in conn.execute(query)]

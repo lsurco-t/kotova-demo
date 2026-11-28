@@ -16,3 +16,6 @@ MEDIUM_LOAD_RATIO = 0.8  # at or below -> POINTS_MEDIUM_HOURS
 
 # A shift with no check-in this many minutes after start is flagged late.
 LATE_CHECKIN_MINUTES = 15
+
+# Shift times are Finnish local time.
+TIMEZONE = "Europe/Helsinki"

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Tänään{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">{{ day_label }}</p>
+  <h1>Päivän siivousvuorot</h1>
+  <div class="stats">
+    <div class="stat"><span class="stat-value">{{ summary.shift_count }}</span><span>vuoroa</span></div>
+    <div class="stat"><span class="stat-value">{{ summary.site_count }}</span><span>kohdetta</span></div>
+    <div class="stat {% if summary.attention_count %}stat-alert{% endif %}">
+      <span class="stat-value">{{ summary.attention_count }}</span><span>vaatii toimia</span>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Vuorot</h2>
+  {% if rows %}
+  <table class="shifts">
+    <thead>
+      <tr><th>Aika</th><th>Kohde</th><th>Siivooja</th><th>Tila</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr class="{% if row.needs_attention %}row-alert{% endif %}">
+        <td class="time">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}</td>
+        <td>
+          <strong>{{ row.site.name }}</strong>
+          <span class="muted">{{ row.site.area }}</span>
+        </td>
+        <td>{{ row.cleaner.name if row.cleaner else "–" }}</td>
+        <td><span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">Ei vuoroja tälle päivälle.</p>
+  {% endif %}
+</section>
+{% endblock %}
