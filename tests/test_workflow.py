@@ -160,22 +160,31 @@ def test_plan_offer_at_new_time_moves_the_shift():
 
 # --- moving ---------------------------------------------------------------------
 
+DAWN = at(4)  # early enough that the clock does not limit the allowed times
+
+
 def test_reschedule_rejects_time_outside_allowed_slots():
     shift = make_shift(1, 1, NO_CANDIDATES)
-    assert reschedule_problem(shift, at(8, 10), AINO, [shift]) == "Ehdotettu aika ei ole sallittu."
+    assert reschedule_problem(shift, at(8, 10), AINO, [shift], DAWN) == "Ehdotettu aika ei ole sallittu."
+
+
+def test_reschedule_rejects_time_that_is_too_soon():
+    shift = make_shift(1, 1, NO_CANDIDATES)
+    problem = reschedule_problem(shift, at(12), AINO, [shift], earliest=at(12, 15))
+    assert problem == "Ehdotettu aika ei ole sallittu."
 
 
 def test_reschedule_rejects_cleaner_busy_at_new_time():
     shift = make_shift(1, 1, NO_CANDIDATES)
     busy = make_shift(2, 2, start=12)
-    problem = reschedule_problem(shift, at(12), AINO, [shift, busy])
+    problem = reschedule_problem(shift, at(12), AINO, [shift, busy], DAWN)
     assert problem.startswith("Aino ei voi ottaa vuoroa: päällekkäinen vuoro")
 
 
 def test_reschedule_allows_free_cleaner_at_new_time():
     shift = make_shift(1, 1, NO_CANDIDATES)
     busy = make_shift(2, 2, start=8)  # busy at the old time only
-    assert reschedule_problem(shift, at(12), AINO, [shift, busy]) is None
+    assert reschedule_problem(shift, at(12), AINO, [shift, busy], DAWN) is None
 
 
 # --- the cleaner's answer -------------------------------------------------------

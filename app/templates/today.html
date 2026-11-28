@@ -2,7 +2,7 @@
 
 {% block topbar_extra %}
 <div class="topbar-right">
-  <span class="day">{{ day_label }}</span>
+  <span class="day">{{ day_label }} · tilanne klo {{ clock_label }}</span>
   <span class="totals">
     {{ summary.shift_count }} vuoroa ·
     <span class="{% if summary.attention_count %}totals-alert{% endif %}">{{ summary.attention_count }} vaatii toimia</span>

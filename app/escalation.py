@@ -26,8 +26,14 @@ def moved_shift(shift: Shift, start: datetime) -> Shift:
     return replace(shift, start=start, end=start + (shift.end - shift.start))
 
 
-def possible_start_times(shift: Shift) -> list[datetime]:
-    """Start times inside the working day, nearest to the original first (earlier wins ties)."""
+def earliest_start(now: datetime) -> datetime:
+    """A moved shift cannot start in the past, and the cleaner needs time to get there."""
+    return now + timedelta(minutes=config.MIN_NOTICE_MINUTES)
+
+
+def possible_start_times(shift: Shift, earliest: datetime) -> list[datetime]:
+    """Start times inside the working day and not before `earliest`, nearest to the
+    original first (earlier wins ties)."""
     day = shift.start.date()
     first = datetime.combine(day, time(config.SHIFT_DAY_START_HOUR))
     last_end = datetime.combine(day, time(config.SHIFT_DAY_END_HOUR))
@@ -35,7 +41,7 @@ def possible_start_times(shift: Shift) -> list[datetime]:
     starts = []
     start = first
     while start + (shift.end - shift.start) <= last_end:
-        if start != shift.start:
+        if start != shift.start and start >= earliest:
             starts.append(start)
         start += step
     return sorted(starts, key=lambda s: (abs(s - shift.start), s))
@@ -47,7 +53,7 @@ def first_new_candidate(candidates: list[Candidate], used_ids: set[int]) -> Cand
 
 
 def suggest_time_slots(
-    shift: Shift, site: Site, cleaners: list[Cleaner], shifts: list[Shift]
+    shift: Shift, site: Site, cleaners: list[Cleaner], shifts: list[Shift], earliest: datetime
 ) -> list[TimeSuggestion]:
     """Nearest other times when someone could take the shift, one cleaner per suggestion.
 
@@ -56,7 +62,7 @@ def suggest_time_slots(
     """
     suggestions: list[TimeSuggestion] = []
     used_ids: set[int] = set()
-    for start in possible_start_times(shift):
+    for start in possible_start_times(shift, earliest):
         moved = moved_shift(shift, start)
         others = [moved if s.id == shift.id else s for s in shifts]
         ranked = find_replacement_candidates(moved, site, cleaners, others).candidates

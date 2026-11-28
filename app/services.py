@@ -11,13 +11,14 @@ from typing import ClassVar
 from sqlalchemy import Engine
 
 from app import db
-from app.clock import local_now, local_today
+from app.clock import local_now, local_today, planning_now
 from app.config import LOG_ENTRIES_SHOWN
 from app.contact import MessageDraft
 from app.escalation import (
     TimeSuggestion,
     cancellation_draft,
     cleaner_offer_draft,
+    earliest_start,
     reschedule_draft,
     suggest_time_slots,
     time_range,
@@ -121,6 +122,7 @@ def today_page(engine: Engine, shift_id: int | None = None, cleaner_id: int | No
     open_rows = [r for r in rows if r.needs_attention]
     return {
         "day_label": finnish_date(day),
+        "clock_label": f"{planning_now():%H:%M}",
         "timeline": build_timeline(rows, cleaner_rows, day),
         "selected": selected,
         "shift_detail": shift_detail(selected, cleaners, shifts) if selected else None,
@@ -151,7 +153,10 @@ def shift_detail(
         return pending_detail(row, cleaners)
     shift, site = row.shift, row.site
     result = find_replacement_candidates(shift, site, cleaners, day_shifts)
-    suggestions = [] if result.has_candidates else suggest_time_slots(shift, site, cleaners, day_shifts)
+    if result.has_candidates:
+        suggestions = []
+    else:
+        suggestions = suggest_time_slots(shift, site, cleaners, day_shifts, earliest_start(planning_now()))
     return ShiftDetail(row, result, suggestions, cancellation_draft(shift, site))
 
 
@@ -175,7 +180,7 @@ def offer_shift(engine: Engine, shift_id: int, cleaner_id: int, new_start_hhmm: 
     shifts = db.load_shifts_for_day(engine, shift.start.date())
     new_start = parse_time_on_day(new_start_hhmm, shift) if new_start_hhmm else None
     if new_start:
-        raise_if(reschedule_problem(shift, new_start, new_cleaner, shifts))
+        raise_if(reschedule_problem(shift, new_start, new_cleaner, shifts, earliest_start(planning_now())))
     else:
         raise_if(offer_problem(shift, new_cleaner, shifts))
     cleaners, sites = db.load_cleaners(engine), db.load_sites(engine)

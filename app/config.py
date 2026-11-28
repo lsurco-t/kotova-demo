@@ -1,5 +1,7 @@
 """All tunable business numbers in one place."""
 
+from datetime import time
+
 # Weekly hour limit used when a cleaner has no personal limit (full-time in Finland).
 DEFAULT_MAX_WEEKLY_HOURS = 37.5
 
@@ -28,3 +30,8 @@ SHIFT_DAY_START_HOUR = 5     # earliest start 05:00
 SHIFT_DAY_END_HOUR = 22      # latest end 22:00
 TIME_SLOT_STEP_MINUTES = 30
 MAX_TIME_SUGGESTIONS = 3     # each with a different cleaner
+MIN_NOTICE_MINUTES = 60      # a moved shift starts at least this long after "now" (time to get there)
+
+# The demo always shows the day as it looks at this time, when the sick call comes in, so it
+# makes sense at any hour (in the evening every shift would already be over). None = real clock.
+DEMO_TIME: time | None = time(5, 30)

@@ -123,10 +123,10 @@ def offer_problem(shift: Shift, new_cleaner: Cleaner, shifts: list[Shift]) -> st
 
 
 def reschedule_problem(
-    shift: Shift, new_start: datetime, new_cleaner: Cleaner, shifts: list[Shift]
+    shift: Shift, new_start: datetime, new_cleaner: Cleaner, shifts: list[Shift], earliest: datetime
 ) -> str | None:
-    """Like offer_problem, for the shift moved to new_start."""
-    if new_start not in possible_start_times(shift):
+    """Like offer_problem, for the shift moved to new_start (not before `earliest`)."""
+    if new_start not in possible_start_times(shift, earliest):
         return "Ehdotettu aika ei ole sallittu."
     moved = moved_shift(shift, new_start)
     return offer_problem(moved, new_cleaner, with_shift(shifts, moved))
