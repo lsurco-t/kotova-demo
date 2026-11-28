@@ -1,15 +1,28 @@
 from datetime import datetime
 
 from app import seed
-from app.models import NEEDS_REPLACEMENT, NO_CANDIDATES, REASSIGNED, SCHEDULED, Cleaner, Shift, Site
+from app.models import (
+    CANCELLED,
+    NEEDS_REPLACEMENT,
+    NO_CANDIDATES,
+    REASSIGNED,
+    RESCHEDULED,
+    SCHEDULED,
+    Cleaner,
+    Shift,
+    Site,
+)
 from app.workflow import (
+    cancellation_problem,
     changed_statuses,
     find_affected_shifts,
+    plan_cancellation,
     plan_reassignment,
     plan_sickness,
     reassignment_log_message,
     reassignment_problem,
     refresh_open_statuses,
+    reschedule_problem,
     sickness_log_message,
 )
 
@@ -121,3 +134,50 @@ def test_plan_reassignment_marks_shift_and_rechecks_others():
 def test_reassignment_log_message_without_old_cleaner():
     message = reassignment_log_message(make_shift(1, None), SITE, None, AINO)
     assert message == "Kohde 08:00–10:00: ei tekijää → Aino."
+
+
+# --- moving and cancelling ---------------------------------------------------
+
+def test_reschedule_rejects_time_outside_allowed_slots():
+    shift = make_shift(1, 1, NO_CANDIDATES)
+    odd_time = datetime(2026, 12, 1, 8, 10)
+    assert reschedule_problem(shift, odd_time, AINO, [shift]) == "Ehdotettu aika ei ole sallittu."
+
+
+def test_reschedule_rejects_cleaner_busy_at_new_time():
+    shift = make_shift(1, 1, NO_CANDIDATES)
+    busy = make_shift(2, 2, start=12)
+    problem = reschedule_problem(shift, datetime(2026, 12, 1, 12), AINO, [shift, busy])
+    assert problem.startswith("Aino ei voi ottaa vuoroa: päällekkäinen vuoro")
+
+
+def test_reschedule_allows_free_cleaner_at_new_time():
+    shift = make_shift(1, 1, NO_CANDIDATES)
+    busy = make_shift(2, 2, start=8)  # busy at the old time only
+    assert reschedule_problem(shift, datetime(2026, 12, 1, 12), AINO, [shift, busy]) is None
+
+
+def test_plan_reschedule_moves_shift_and_logs_new_time():
+    shift = make_shift(1, 1, NO_CANDIDATES)
+    plan = plan_reassignment(shift, AINO, [MATTI, AINO], [SITE], [shift], new_start=datetime(2026, 12, 1, 12))
+    assert plan.statuses == {1: RESCHEDULED}
+    moved = plan.updated_shift
+    assert (moved.start.hour, moved.end.hour, moved.cleaner_id) == (12, 14, 2)
+    assert plan.message == (
+        "Kohde 08:00–10:00: Matti → Aino. Siirretty klo 12:00–14:00, asiakkaalle ilmoitettu."
+    )
+
+
+def test_only_open_shift_can_be_cancelled():
+    assert cancellation_problem(make_shift(1, 1, NO_CANDIDATES)) is None
+    assert cancellation_problem(make_shift(1, 1, SCHEDULED)) == "Vain sijaista odottavan vuoron voi perua."
+
+
+def test_plan_cancellation_sets_status_and_logs():
+    plan = plan_cancellation(make_shift(1, 1, NO_CANDIDATES), SITE)
+    assert plan.statuses == {1: CANCELLED}
+    assert plan.message == "Kohde 08:00–10:00 peruttu, asiakkaalle ilmoitettu."
+
+
+def test_plan_sickness_marks_the_cleaner_sick():
+    assert plan_sickness(MATTI, [MATTI], [SITE], []).sick_cleaner_id == 1

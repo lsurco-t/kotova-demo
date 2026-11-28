@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
-from app.models import OPEN_STATUSES, STATUS_LABELS, Cleaner, Shift, Site
+from app.models import HANDLED_STATUSES, OPEN_STATUSES, STATUS_LABELS, Cleaner, Shift, Site
 from app.ranking import weekly_hours
 
 
@@ -20,6 +20,10 @@ class ShiftRow:
     @property
     def needs_attention(self) -> bool:
         return self.shift.status in OPEN_STATUSES
+
+    @property
+    def cleaner_is_sick(self) -> bool:
+        return self.cleaner is not None and self.cleaner.is_sick
 
 
 @dataclass
@@ -66,3 +70,12 @@ FINNISH_WEEKDAYS = ["maanantai", "tiistai", "keskiviikko", "torstai", "perjantai
 def finnish_date(day: date) -> str:
     """E.g. 'maanantai 30.11.2026'."""
     return f"{FINNISH_WEEKDAYS[day.weekday()]} {day.day}.{day.month}.{day.year}"
+
+
+def current_step(rows: list[ShiftRow]) -> int:
+    """Which demo step to highlight: 1 mark sick, 2 pick replacement, 3 done."""
+    if any(r.needs_attention for r in rows):
+        return 2
+    if any(r.shift.status in HANDLED_STATUSES for r in rows):
+        return 3
+    return 1

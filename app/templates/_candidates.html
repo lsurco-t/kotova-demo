@@ -1,5 +1,6 @@
 {# Partial loaded by HTMX into each "Sijaista tarvitaan" item. #}
 {% set result = view.result %}
+{% set shift = view.row.shift %}
 {% if result.has_candidates %}
 <ol class="candidates">
   {% for cand in result.candidates %}
@@ -14,7 +15,7 @@
       </div>
       <div class="candidate-side">
         <span class="score">{{ cand.score }} p</span>
-        <form method="post" action="/shifts/{{ view.row.shift.id }}/assign">
+        <form method="post" action="/shifts/{{ shift.id }}/assign">
           <input type="hidden" name="cleaner_id" value="{{ cand.cleaner.id }}">
           <button class="btn" type="submit">Valitse</button>
         </form>
@@ -24,7 +25,52 @@
   {% endfor %}
 </ol>
 {% else %}
-<p class="no-candidates">Ei sopivia sijaisia. Kaikki siivoojat on suljettu pois alla olevista syistä.</p>
+<p class="no-candidates">Ei sopivia sijaisia tähän aikaan. Kaikki siivoojat on suljettu pois alla olevista syistä.</p>
+
+<h3 class="option-title">Vaihtoehto 1: siirrä vuoro toiseen aikaan</h3>
+{% if view.suggestions %}
+<p class="muted">Näinä aikoina joku voisi ottaa vuoron. Lähetä asiakkaalle viesti ja siirrä vuoro.</p>
+<ol class="candidates">
+  {% for item in view.suggestions %}
+  {% set sug = item.suggestion %}
+  <li class="candidate">
+    <div class="candidate-main">
+      <div>
+        <strong>klo {{ sug.start.strftime('%H:%M') }}–{{ sug.end.strftime('%H:%M') }}</strong>
+        · {{ sug.candidate.cleaner.name }} ({{ sug.candidate.score }} p)
+        <ul class="reasons">
+          {% for reason in sug.candidate.reasons %}<li>{{ reason }}</li>{% endfor %}
+        </ul>
+      </div>
+      <form class="candidate-side" method="post" action="/shifts/{{ shift.id }}/reschedule">
+        <input type="hidden" name="start" value="{{ sug.start.strftime('%H:%M') }}">
+        <input type="hidden" name="cleaner_id" value="{{ sug.candidate.cleaner.id }}">
+        <button class="btn" type="submit">Siirrä ja valitse</button>
+      </form>
+    </div>
+    <details class="message">
+      <summary>Viesti asiakkaalle</summary>
+      <textarea rows="7">{{ item.client_message }}</textarea>
+      <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
+    </details>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="muted">Kukaan ei vapaudu tänään vuoron mittaiseksi ajaksi.</p>
+{% endif %}
+
+<h3 class="option-title">Vaihtoehto 2: peru vuoro ja ilmoita asiakkaalle</h3>
+<details class="message" {% if not view.suggestions %}open{% endif %}>
+  <summary>Viesti asiakkaalle</summary>
+  <textarea rows="7">{{ view.cancellation_message }}</textarea>
+  <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
+</details>
+<form method="post" action="/shifts/{{ shift.id }}/cancel"
+      onsubmit="return confirm('Perutaanko vuoro? Merkitse vasta kun viesti on lähetetty asiakkaalle.')">
+  <button class="btn btn-danger" type="submit">Peru vuoro – asiakkaalle ilmoitettu</button>
+</form>
+<p class="muted small">Demo ei lähetä viestejä: kopioi viesti ja lähetä se asiakkaalle omasta sähköpostista tai puhelimesta.</p>
 {% endif %}
 
 {% if result.excluded %}

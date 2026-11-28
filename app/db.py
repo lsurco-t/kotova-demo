@@ -29,7 +29,7 @@ from sqlalchemy import (
 )
 
 from app import seed
-from app.models import Cleaner, LogEntry, Shift, Site
+from app.models import Cleaner, LogEntry, Plan, Shift, Site
 
 DEFAULT_DATABASE_URL = "sqlite:///kotova.db"
 
@@ -221,22 +221,22 @@ def add_log(engine: Engine, created_at: datetime, message: str) -> None:
         conn.execute(insert(log_table).values(created_at=created_at, message=message))
 
 
-def save_sickness(
-    engine: Engine, cleaner_id: int, status_by_shift: dict[int, str], created_at: datetime, message: str
-) -> None:
-    """Mark the cleaner sick, update the affected shifts and log it, all or nothing."""
+def save_plan(engine: Engine, plan: Plan, created_at: datetime) -> None:
+    """Save everything a workflow step decided, all or nothing."""
     with engine.begin() as conn:
-        conn.execute(update(cleaners_table).where(cleaners_table.c.id == cleaner_id).values(is_sick=True))
-        update_statuses(conn, status_by_shift)
-        conn.execute(insert(log_table).values(created_at=created_at, message=message))
+        if plan.sick_cleaner_id is not None:
+            conn.execute(
+                update(cleaners_table).where(cleaners_table.c.id == plan.sick_cleaner_id).values(is_sick=True)
+            )
+        if plan.updated_shift is not None:
+            save_shift_assignment(conn, plan.updated_shift)
+        update_statuses(conn, plan.statuses)
+        conn.execute(insert(log_table).values(created_at=created_at, message=plan.message))
 
 
-def save_reassignment(
-    engine: Engine, shift_id: int, cleaner_id: int, status_by_shift: dict[int, str],
-    created_at: datetime, message: str,
-) -> None:
-    """Give the shift to the new cleaner, update statuses and log it, all or nothing."""
-    with engine.begin() as conn:
-        conn.execute(update(shifts_table).where(shifts_table.c.id == shift_id).values(cleaner_id=cleaner_id))
-        update_statuses(conn, status_by_shift)
-        conn.execute(insert(log_table).values(created_at=created_at, message=message))
+def save_shift_assignment(conn: Connection, shift: Shift) -> None:
+    conn.execute(
+        update(shifts_table)
+        .where(shifts_table.c.id == shift.id)
+        .values(cleaner_id=shift.cleaner_id, starts_at=shift.start, ends_at=shift.end)
+    )

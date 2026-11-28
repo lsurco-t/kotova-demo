@@ -22,3 +22,9 @@ TIMEZONE = "Europe/Helsinki"
 
 # How many log entries the front page shows.
 LOG_ENTRIES_SHOWN = 20
+
+# Moving a shift nobody can take: try start times in this window, in steps.
+SHIFT_DAY_START_HOUR = 5     # earliest start 05:00
+SHIFT_DAY_END_HOUR = 22      # latest end 22:00
+TIME_SLOT_STEP_MINUTES = 30
+MAX_TIME_SUGGESTIONS = 3     # each with a different cleaner

@@ -12,6 +12,9 @@ from app.clock import local_today
 from app.config import DEFAULT_MAX_WEEKLY_HOURS as FULL_TIME
 from app.models import Cleaner, Shift, Site
 
+# The cleaner the demo hint suggests marking sick.
+DEMO_CLEANER_ID = 1
+
 H_CENTER = "Helsinki-keskusta"
 H_EAST = "Itä-Helsinki"
 H_NORTH = "Pohjois-Helsinki"

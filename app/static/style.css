@@ -156,3 +156,52 @@ h2 { font-size: 1.25rem; font-weight: 800; margin-bottom: 1rem; }
 
 .error-card { margin-top: 2rem; }
 .error-card h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+
+/* Demo steps */
+.steps { list-style: none; display: flex; gap: 0.5rem; padding: 0; margin: 0 0 1.25rem; flex-wrap: wrap; }
+.step {
+  flex: 1; min-width: 200px; display: flex; align-items: center; gap: 0.6rem;
+  background: var(--white); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.6rem 0.9rem; color: var(--muted); font-size: 0.9rem;
+}
+.step-number {
+  width: 1.6rem; height: 1.6rem; border-radius: 99px; display: inline-flex; align-items: center;
+  justify-content: center; background: var(--line); color: var(--navy); font-weight: 700; flex: none;
+}
+.step-active { border-color: var(--blue); color: var(--navy); font-weight: 500; }
+.step-active .step-number { background: var(--blue); color: var(--white); }
+.step-done .step-number { background: var(--green); color: var(--white); }
+
+/* Demo hint */
+.hint {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  background: #e6ecf7; border-left: 4px solid var(--blue); border-radius: var(--radius);
+  padding: 1rem 1.25rem; margin-bottom: 1.5rem; color: var(--navy);
+}
+.btn-accent { background: var(--green); color: var(--navy); font-weight: 700; white-space: nowrap; }
+.btn-accent:hover { background: #4fb85e; }
+.btn-danger { background: var(--red); }
+.btn-danger:hover { background: #a01f1f; }
+
+/* Scoring explainer */
+.explainer { padding: 1rem 1.5rem; }
+.explainer summary { cursor: pointer; font: 800 1rem "Nunito Sans", sans-serif; color: var(--navy); }
+.explainer-body { margin-top: 0.75rem; }
+.rules { border-collapse: collapse; margin: 0.5rem 0; }
+.rules td { padding: 0.3rem 1rem 0.3rem 0; border-bottom: 1px solid var(--line); }
+.rules .points { font-weight: 700; color: var(--navy); text-align: right; }
+
+.sick-tag { color: var(--red); font-size: 0.85rem; }
+
+/* No-candidates options */
+.option-title { font-size: 1rem; margin: 1.25rem 0 0.4rem; }
+.message { margin-top: 0.6rem; font-size: 0.9rem; }
+.message summary { cursor: pointer; color: var(--blue); }
+.message textarea {
+  display: block; width: 100%; margin: 0.5rem 0; padding: 0.6rem; font: 0.9rem "Roboto", sans-serif;
+  border: 1px solid var(--line); border-radius: 4px; resize: vertical;
+}
+.candidates + h3, .message + form { margin-top: 0.75rem; }
+.small { font-size: 0.8rem; margin-top: 0.4rem; }
+.badge-rescheduled { background: #e6ecf7; color: var(--blue); }
+.badge-cancelled { background: #eceff3; color: var(--muted); }

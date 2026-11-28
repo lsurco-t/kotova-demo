@@ -20,9 +20,17 @@ SCHEDULED = "scheduled"            # normal, cleaner assigned
 NEEDS_REPLACEMENT = "needs_replacement"  # cleaner is sick, nobody picked yet
 NO_CANDIDATES = "no_candidates"    # cleaner is sick and nobody can take it
 REASSIGNED = "reassigned"          # replacement picked by the supervisor
+RESCHEDULED = "rescheduled"        # moved to another time with a new cleaner
+CANCELLED = "cancelled"            # nobody could do it; client was notified
 
 # Shifts that have lost their cleaner and wait for a replacement.
 OPEN_STATUSES = {NEEDS_REPLACEMENT, NO_CANDIDATES}
+
+# Shifts someone will actually work (count as hours and can overlap).
+COVERED_STATUSES = {SCHEDULED, REASSIGNED, RESCHEDULED}
+
+# Shifts the supervisor has dealt with after a sickness.
+HANDLED_STATUSES = {REASSIGNED, RESCHEDULED, CANCELLED}
 
 # Finnish status labels for the UI.
 STATUS_LABELS = {
@@ -30,6 +38,8 @@ STATUS_LABELS = {
     NEEDS_REPLACEMENT: "Tarvitsee sijaisen",
     NO_CANDIDATES: "Ei sijaista",
     REASSIGNED: "Sijainen valittu",
+    RESCHEDULED: "Siirretty",
+    CANCELLED: "Peruttu",
 }
 
 
@@ -76,3 +86,13 @@ class LogEntry:
     id: int
     created_at: datetime
     message: str
+
+
+@dataclass
+class Plan:
+    """What a workflow step wants saved. Built by workflow.py, saved by db.save_plan."""
+
+    statuses: dict[int, str]              # shift id -> new status
+    message: str                          # log text
+    sick_cleaner_id: int | None = None    # cleaner to mark sick
+    updated_shift: Shift | None = None    # shift with new cleaner and/or time

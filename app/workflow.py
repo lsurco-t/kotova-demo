@@ -4,29 +4,24 @@ Each `plan_*` function works on copies of the data and returns what should be
 saved (new shift statuses and a log message). services.py does the saving.
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
+from datetime import datetime
 
+from app.escalation import moved_shift, possible_start_times, time_range
 from app.models import (
+    CANCELLED,
+    COVERED_STATUSES,
     NEEDS_REPLACEMENT,
     NO_CANDIDATES,
     OPEN_STATUSES,
     REASSIGNED,
-    SCHEDULED,
+    RESCHEDULED,
     Cleaner,
+    Plan,
     Shift,
     Site,
 )
 from app.ranking import exclusion_reason, find_replacement_candidates
-
-# Shifts in these statuses are covered by someone, so a sickness affects them.
-COVERED_STATUSES = {SCHEDULED, REASSIGNED}
-
-
-@dataclass
-class Plan:
-    statuses: dict[int, str]  # shift id -> new status
-    message: str              # log text
-
 
 # --- helpers ---------------------------------------------------------------
 
@@ -66,7 +61,7 @@ def plan_sickness(cleaner: Cleaner, cleaners: list[Cleaner], sites: list[Site], 
     statuses = refresh_open_statuses(new_shifts, sites, new_cleaners)
     without_candidates = sum(1 for i in affected_ids if statuses[i] == NO_CANDIDATES)
     message = sickness_log_message(cleaner, len(affected_ids), without_candidates)
-    return Plan(statuses=changed_statuses(shifts, statuses), message=message)
+    return Plan(statuses=changed_statuses(shifts, statuses), message=message, sick_cleaner_id=cleaner.id)
 
 
 def sickness_log_message(cleaner: Cleaner, affected: int, without_candidates: int) -> str:
@@ -78,7 +73,7 @@ def sickness_log_message(cleaner: Cleaner, affected: int, without_candidates: in
     return message
 
 
-# --- reassignment ------------------------------------------------------------
+# --- reassignment and moving ----------------------------------------------
 
 def reassignment_problem(shift: Shift, new_cleaner: Cleaner, shifts: list[Shift]) -> str | None:
     """Why the cleaner cannot take the shift right now, or None if they can.
@@ -93,19 +88,47 @@ def reassignment_problem(shift: Shift, new_cleaner: Cleaner, shifts: list[Shift]
     return None
 
 
+def reschedule_problem(
+    shift: Shift, new_start: datetime, new_cleaner: Cleaner, shifts: list[Shift]
+) -> str | None:
+    """Like reassignment_problem, for the shift moved to new_start."""
+    if new_start not in possible_start_times(shift):
+        return "Ehdotettu aika ei ole sallittu."
+    moved = moved_shift(shift, new_start)
+    return reassignment_problem(moved, new_cleaner, [moved if s.id == shift.id else s for s in shifts])
+
+
 def plan_reassignment(
-    shift: Shift, new: Cleaner, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift]
+    shift: Shift, new: Cleaner, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift],
+    new_start: datetime | None = None,
 ) -> Plan:
-    taken = replace(shift, cleaner_id=new.id, status=REASSIGNED)
+    """Give the shift to `new`, optionally moved to `new_start`, and recheck other open shifts."""
+    status = RESCHEDULED if new_start else REASSIGNED
+    target = moved_shift(shift, new_start) if new_start else shift
+    taken = replace(target, cleaner_id=new.id, status=status)
     new_shifts = [taken if s.id == shift.id else s for s in shifts]
-    statuses = {shift.id: REASSIGNED, **refresh_open_statuses(new_shifts, sites, cleaners)}
+    statuses = {shift.id: status, **refresh_open_statuses(new_shifts, sites, cleaners)}
     site = next(s for s in sites if s.id == shift.site_id)
     old = next((c for c in cleaners if c.id == shift.cleaner_id), None)
     message = reassignment_log_message(shift, site, old, new)
-    return Plan(statuses=changed_statuses(shifts, statuses), message=message)
+    if new_start:
+        message += f" Siirretty klo {time_range(taken.start, taken.end)}, asiakkaalle ilmoitettu."
+    return Plan(statuses=changed_statuses(shifts, statuses), message=message, updated_shift=taken)
 
 
 def reassignment_log_message(shift: Shift, site: Site, old: Cleaner | None, new: Cleaner) -> str:
-    time_range = f"{shift.start:%H:%M}–{shift.end:%H:%M}"
     old_name = old.name if old else "ei tekijää"
-    return f"{site.name} {time_range}: {old_name} → {new.name}."
+    return f"{site.name} {time_range(shift.start, shift.end)}: {old_name} → {new.name}."
+
+
+# --- cancellation ------------------------------------------------------------
+
+def cancellation_problem(shift: Shift) -> str | None:
+    if shift.status not in OPEN_STATUSES:
+        return "Vain sijaista odottavan vuoron voi perua."
+    return None
+
+
+def plan_cancellation(shift: Shift, site: Site) -> Plan:
+    message = f"{site.name} {time_range(shift.start, shift.end)} peruttu, asiakkaalle ilmoitettu."
+    return Plan(statuses={shift.id: CANCELLED}, message=message)

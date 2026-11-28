@@ -8,6 +8,13 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;700;800&family=Roboto:wght@400;500&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <script>
+    // Copy the message textarea next to the button, then confirm on the button.
+    function copyMessage(button) {
+      const text = button.parentElement.querySelector("textarea").value;
+      navigator.clipboard.writeText(text).then(() => { button.textContent = "Kopioitu ✓"; });
+    }
+  </script>
 </head>
 <body>
   <header class="topbar">

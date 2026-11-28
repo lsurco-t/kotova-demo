@@ -21,6 +21,42 @@
   </div>
 </section>
 
+<ol class="steps">
+  {% for label in ["Merkitse siivooja sairaaksi", "Valitse sijainen, siirrä tai peru vuoro", "Valmis – muutos kirjattu lokiin"] %}
+  <li class="step {% if loop.index == step %}step-active{% elif loop.index < step %}step-done{% endif %}">
+    <span class="step-number">{{ loop.index }}</span> {{ label }}
+  </li>
+  {% endfor %}
+</ol>
+
+{% if demo_cleaner and step == 1 %}
+<section class="hint">
+  <div>
+    <strong>Kokeile:</strong> {{ demo_cleaner.name }} soitti aamulla ja on sairas.
+    Merkitse hänet sairaaksi, niin sovellus etsii hänen vuoroilleen sijaiset.
+  </div>
+  <form method="post" action="/cleaners/{{ demo_cleaner.id }}/sick">
+    <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi</button>
+  </form>
+</section>
+{% endif %}
+
+<details class="card explainer">
+  <summary>Miten sijaiset valitaan?</summary>
+  <div class="explainer-body">
+    <p><strong>Pois suljetaan</strong> siivooja, joka on sairas, jolla on päällekkäinen vuoro
+      tai jonka viikkotunnit ylittyisivät. Muut saavat pisteitä:</p>
+    <table class="rules">
+      {% for text, points in scoring_rules %}
+      <tr><td>{{ text }}</td><td class="points">+{{ points }}</td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted">Tasapisteissä etusijalla on se, jolla on vähemmän tunteja tällä viikolla.
+      Jos kukaan ei voi ottaa vuoroa, sovellus ehdottaa aikaisempaa tai myöhempää aikaa
+      ja valmiin viestin asiakkaalle.</p>
+  </div>
+</details>
+
 {% if attention_rows %}
 <section class="card card-alert">
   <h2>Sijaista tarvitaan</h2>
@@ -58,7 +94,10 @@
             <strong>{{ row.site.name }}</strong>
             <span class="muted">{{ row.site.area }}</span>
           </td>
-          <td>{{ row.cleaner.name if row.cleaner else "–" }}</td>
+          <td>
+            {{ row.cleaner.name if row.cleaner else "–" }}
+            {% if row.cleaner_is_sick %}<span class="sick-tag">(sairas)</span>{% endif %}
+          </td>
           <td><span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span></td>
         </tr>
         {% endfor %}

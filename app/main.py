@@ -40,6 +40,8 @@ def register_routes(app: FastAPI) -> None:
     app.add_api_route("/cleaners/{cleaner_id}/sick", mark_sick, methods=["POST"])
     app.add_api_route("/shifts/{shift_id}/candidates", candidates_partial, methods=["GET"])
     app.add_api_route("/shifts/{shift_id}/assign", assign, methods=["POST"])
+    app.add_api_route("/shifts/{shift_id}/reschedule", reschedule, methods=["POST"])
+    app.add_api_route("/shifts/{shift_id}/cancel", cancel, methods=["POST"])
     app.add_api_route("/demo/reset", reset_demo, methods=["POST"])
 
 
@@ -67,6 +69,18 @@ def candidates_partial(request: Request, shift_id: int) -> HTMLResponse:
 
 def assign(request: Request, shift_id: int, cleaner_id: Annotated[int, Form()]) -> RedirectResponse:
     services.assign_replacement(request.app.state.engine, shift_id, cleaner_id)
+    return back_to_front_page()
+
+
+def reschedule(
+    request: Request, shift_id: int, start: Annotated[str, Form()], cleaner_id: Annotated[int, Form()]
+) -> RedirectResponse:
+    services.reschedule_shift(request.app.state.engine, shift_id, start, cleaner_id)
+    return back_to_front_page()
+
+
+def cancel(request: Request, shift_id: int) -> RedirectResponse:
+    services.cancel_shift(request.app.state.engine, shift_id)
     return back_to_front_page()
 
 

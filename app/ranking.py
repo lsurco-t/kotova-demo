@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app import config
-from app.models import OPEN_STATUSES, SKILL_LABELS, Cleaner, Shift, Site
+from app.models import COVERED_STATUSES, SKILL_LABELS, Cleaner, Shift, Site
 
 # One scoring rule's result: points and the reason shown in the UI.
 RuleResult = tuple[int, str | None]
@@ -47,10 +47,10 @@ def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datet
 def weekly_hours(cleaner: Cleaner, shifts: list[Shift]) -> float:
     """Hours this week: earlier days plus today's shifts the cleaner will work.
 
-    Open shifts (waiting for a replacement) are not counted: the sick cleaner
-    will not work them.
+    Only covered shifts count: the sick cleaner will not work their open
+    shifts, and nobody works a cancelled one.
     """
-    today = sum(s.hours for s in shifts if s.cleaner_id == cleaner.id and s.status not in OPEN_STATUSES)
+    today = sum(s.hours for s in shifts if s.cleaner_id == cleaner.id and s.status in COVERED_STATUSES)
     return cleaner.hours_before_today + today
 
 
@@ -69,7 +69,7 @@ def hours_text(hours: float, cleaner: Cleaner) -> str:
 def find_overlapping_shift(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) -> Shift | None:
     """Return another shift of the cleaner that overlaps this one, if any."""
     for other in shifts:
-        if other.id == shift.id or other.cleaner_id != cleaner.id:
+        if other.id == shift.id or other.cleaner_id != cleaner.id or other.status not in COVERED_STATUSES:
             continue
         if overlaps(shift.start, shift.end, other.start, other.end):
             return other
@@ -155,3 +155,17 @@ def find_replacement_candidates(
             candidates.append(score_candidate(cleaner, shift, site, shifts))
     candidates.sort(key=lambda c: (-c.score, weekly_hours(c.cleaner, shifts), c.cleaner.name))
     return RankingResult(candidates=candidates, excluded=excluded)
+
+
+# --- explanation for the UI ------------------------------------------------
+
+def scoring_rules() -> list[tuple[str, int]]:
+    """Scoring rules with their points, built from config so the UI never drifts from the code."""
+    low, medium = round(config.LOW_LOAD_RATIO * 100), round(config.MEDIUM_LOAD_RATIO * 100)
+    return [
+        ("On työskennellyt kohteessa aiemmin", config.POINTS_WORKED_AT_SITE),
+        ("Osaa kohteen vaatiman taidon (esim. ikkunanpesu)", config.POINTS_HAS_SKILL),
+        ("Asuu samalla alueella kuin kohde", config.POINTS_SAME_AREA),
+        (f"Viikkotunnit vuoron jälkeen enintään {low} % maksimista", config.POINTS_LOW_HOURS),
+        (f"Viikkotunnit vuoron jälkeen enintään {medium} % maksimista", config.POINTS_MEDIUM_HOURS),
+    ]

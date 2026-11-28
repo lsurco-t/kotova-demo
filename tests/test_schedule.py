@@ -39,3 +39,21 @@ def test_summary_of_empty_day_is_zero():
 
 def test_finnish_date_has_weekday_and_date():
     assert finnish_date(date(2026, 12, 3)) == "torstai 3.12.2026"
+
+
+def test_current_step_follows_the_workflow():
+    from app.models import REASSIGNED
+    from app.schedule import current_step
+
+    def rows_with(status: str):
+        return build_day_rows([Shift(1, 1, 1, at(8), at(9), status=status)], SITES, CLEANERS)
+
+    assert current_step(rows_with("scheduled")) == 1
+    assert current_step(rows_with(NEEDS_REPLACEMENT)) == 2
+    assert current_step(rows_with(REASSIGNED)) == 3
+    assert current_step([]) == 1
+
+
+def test_row_knows_when_cleaner_is_sick():
+    sick = [Cleaner(1, "Matti", "Vantaa", is_sick=True)]
+    assert build_day_rows([Shift(1, 1, 1, at(8), at(9))], SITES, sick)[0].cleaner_is_sick

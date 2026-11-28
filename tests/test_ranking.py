@@ -204,3 +204,25 @@ def test_seed_matti_afternoon_shift_ranks_and_excludes():
     assert "päällekkäinen" in excluded["Leena Nieminen"]
     assert "Juha Mäkinen" not in excluded  # his shift ends exactly at 15:00
     assert result.candidates[0].cleaner.name == "Aino Korhonen"
+
+
+def test_cancelled_shift_does_not_block_or_count_hours():
+    cleaner = Cleaner(2, "B", "x", max_weekly_hours=10, hours_before_today=8)
+    target = make_shift(1, 1, "08:00", "10:00")
+    cancelled = Shift(2, 1, 2, t("08:00"), t("12:00"), status="cancelled")
+    assert exclusion_reason(cleaner, target, [target, cancelled]) is None
+
+
+def test_scoring_rules_text_matches_config_weights():
+    from app import config
+    from app.ranking import scoring_rules
+
+    rules = scoring_rules()
+    assert [points for _, points in rules] == [
+        config.POINTS_WORKED_AT_SITE,
+        config.POINTS_HAS_SKILL,
+        config.POINTS_SAME_AREA,
+        config.POINTS_LOW_HOURS,
+        config.POINTS_MEDIUM_HOURS,
+    ]
+    assert "50 %" in rules[3][0] and "80 %" in rules[4][0]
