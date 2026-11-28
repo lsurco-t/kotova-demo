@@ -21,6 +21,9 @@ NEEDS_REPLACEMENT = "needs_replacement"  # cleaner is sick, nobody picked yet
 NO_CANDIDATES = "no_candidates"    # cleaner is sick and nobody can take it
 REASSIGNED = "reassigned"          # replacement picked by the supervisor
 
+# Shifts that have lost their cleaner and wait for a replacement.
+OPEN_STATUSES = {NEEDS_REPLACEMENT, NO_CANDIDATES}
+
 # Finnish status labels for the UI.
 STATUS_LABELS = {
     SCHEDULED: "Kunnossa",

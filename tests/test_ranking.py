@@ -3,7 +3,7 @@ from datetime import date, datetime
 import pytest
 
 from app import seed
-from app.models import Cleaner, Shift, Site
+from app.models import NEEDS_REPLACEMENT, NO_CANDIDATES, Cleaner, Shift, Site
 from app.ranking import (
     exclusion_reason,
     find_replacement_candidates,
@@ -50,6 +50,13 @@ def test_weekly_hours_adds_only_own_shifts_today():
         make_shift(3, 9, "06:00", "08:00"),
     ]
     assert weekly_hours(cleaner, shifts) == 15
+
+
+def test_weekly_hours_ignores_open_shifts_of_sick_cleaner():
+    cleaner = Cleaner(1, "A", "x", hours_before_today=10)
+    open_shift = Shift(1, 1, 1, t("06:00"), t("10:00"), status=NEEDS_REPLACEMENT)
+    flagged = Shift(2, 1, 1, t("12:00"), t("14:00"), status=NO_CANDIDATES)
+    assert weekly_hours(cleaner, [open_shift, flagged, make_shift(3, 1, "15:00", "16:00")]) == 11
 
 
 def test_hours_after_taking_ignores_the_target_shift_owner():

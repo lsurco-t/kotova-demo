@@ -12,6 +12,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     Column,
+    Connection,
     DateTime,
     Engine,
     Float,
@@ -28,7 +29,7 @@ from sqlalchemy import (
 )
 
 from app import seed
-from app.models import REASSIGNED, Cleaner, LogEntry, Shift, Site
+from app.models import Cleaner, LogEntry, Shift, Site
 
 DEFAULT_DATABASE_URL = "sqlite:///kotova.db"
 
@@ -198,6 +199,11 @@ def load_log(engine: Engine, limit: int) -> list[LogEntry]:
 
 # --- writes (each one is a single transaction) ---------------------------
 
+def update_statuses(conn: Connection, status_by_shift: dict[int, str]) -> None:
+    for shift_id, status in status_by_shift.items():
+        conn.execute(update(shifts_table).where(shifts_table.c.id == shift_id).values(status=status))
+
+
 def add_log(engine: Engine, created_at: datetime, message: str) -> None:
     with engine.begin() as conn:
         conn.execute(insert(log_table).values(created_at=created_at, message=message))
@@ -209,19 +215,16 @@ def save_sickness(
     """Mark the cleaner sick, update the affected shifts and log it, all or nothing."""
     with engine.begin() as conn:
         conn.execute(update(cleaners_table).where(cleaners_table.c.id == cleaner_id).values(is_sick=True))
-        for shift_id, status in status_by_shift.items():
-            conn.execute(update(shifts_table).where(shifts_table.c.id == shift_id).values(status=status))
+        update_statuses(conn, status_by_shift)
         conn.execute(insert(log_table).values(created_at=created_at, message=message))
 
 
 def save_reassignment(
-    engine: Engine, shift_id: int, cleaner_id: int, created_at: datetime, message: str
+    engine: Engine, shift_id: int, cleaner_id: int, status_by_shift: dict[int, str],
+    created_at: datetime, message: str,
 ) -> None:
-    """Give the shift to the new cleaner and log it, all or nothing."""
+    """Give the shift to the new cleaner, update statuses and log it, all or nothing."""
     with engine.begin() as conn:
-        conn.execute(
-            update(shifts_table)
-            .where(shifts_table.c.id == shift_id)
-            .values(cleaner_id=cleaner_id, status=REASSIGNED)
-        )
+        conn.execute(update(shifts_table).where(shifts_table.c.id == shift_id).values(cleaner_id=cleaner_id))
+        update_statuses(conn, status_by_shift)
         conn.execute(insert(log_table).values(created_at=created_at, message=message))

@@ -27,8 +27,30 @@ def test_marking_sick_lists_affected_shifts_and_logs_it(client):
     mark_matti_sick(client)
     page = client.get("/").text
     assert "Sijaista tarvitaan" in page
-    assert page.count("Tarvitsee sijaisen") >= 2
-    assert "Matti Virtanen merkitty sairaaksi. 2 vuoroa tarvitsee sijaisen." in page
+    assert 'class="row-no_candidates"' in page       # 06:00 flagged red
+    assert 'class="row-needs_replacement"' in page   # 15:00 waiting for a pick
+    assert "2 vuoroa tarvitsee sijaisen. 1 vuorolle ei löydy sijaista." in page
+
+
+def test_no_candidates_partial_shows_red_message_and_reasons(client):
+    mark_matti_sick(client)
+    html = client.get("/shifts/1/candidates").text
+    assert "Ei sopivia sijaisia" in html
+    assert "Valitse" not in html
+    assert "Pois suljetut (10)" in html
+
+
+def test_assigning_excluded_cleaner_is_rejected_on_server(client):
+    mark_matti_sick(client)
+    response = client.post("/shifts/10/assign", data={"cleaner_id": 5})  # Mikko, over weekly hours
+    assert response.status_code == 409
+    assert "Mikko Hämäläinen ei voi ottaa vuoroa: viikkotunnit ylittyisivät" in response.text
+
+
+def test_sick_cleaner_hours_drop_after_marking_sick(client):
+    assert "Vantaa · 29 / 37.5 h" in client.get("/").text  # Matti: 22 + 4 + 3
+    mark_matti_sick(client)
+    assert "Vantaa · 22 / 37.5 h" in client.get("/").text
 
 
 def test_marking_sick_twice_is_rejected(client):

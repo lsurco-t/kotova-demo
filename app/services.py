@@ -14,13 +14,7 @@ from app.config import LOG_ENTRIES_SHOWN
 from app.models import Cleaner, Shift, Site
 from app.ranking import RankingResult, find_replacement_candidates
 from app.schedule import ShiftRow, build_cleaner_rows, build_day_rows, finnish_date, summarize_day
-from app.workflow import (
-    find_affected_shifts,
-    reassignment_log_message,
-    reassignment_problem,
-    sickness_log_message,
-    statuses_after_sickness,
-)
+from app.workflow import plan_reassignment, plan_sickness, reassignment_problem
 
 
 class ActionError(Exception):
@@ -80,9 +74,9 @@ def mark_cleaner_sick(engine: Engine, cleaner_id: int) -> None:
     cleaner = get_cleaner(engine, cleaner_id)
     if cleaner.is_sick:
         raise ActionError(409, f"{cleaner.name} on jo merkitty sairaaksi.")
-    affected = find_affected_shifts(cleaner, db.load_shifts_for_day(engine, local_today()))
-    message = sickness_log_message(cleaner, affected)
-    db.save_sickness(engine, cleaner.id, statuses_after_sickness(affected), local_now(), message)
+    shifts = db.load_shifts_for_day(engine, local_today())
+    plan = plan_sickness(cleaner, db.load_cleaners(engine), db.load_sites(engine), shifts)
+    db.save_sickness(engine, cleaner.id, plan.statuses, local_now(), plan.message)
 
 
 def replacement_candidates(engine: Engine, shift_id: int) -> CandidatesView:
@@ -98,12 +92,12 @@ def replacement_candidates(engine: Engine, shift_id: int) -> CandidatesView:
 def assign_replacement(engine: Engine, shift_id: int, cleaner_id: int) -> None:
     shift = get_shift(engine, shift_id)
     new_cleaner = get_cleaner(engine, cleaner_id)
-    problem = reassignment_problem(shift)
+    shifts = db.load_shifts_for_day(engine, shift.start.date())
+    problem = reassignment_problem(shift, new_cleaner, shifts)
     if problem:
         raise ActionError(409, problem)
-    old_cleaner = db.load_cleaner(engine, shift.cleaner_id) if shift.cleaner_id else None
-    message = reassignment_log_message(shift, get_site(engine, shift.site_id), old_cleaner, new_cleaner)
-    db.save_reassignment(engine, shift.id, new_cleaner.id, local_now(), message)
+    plan = plan_reassignment(shift, new_cleaner, db.load_cleaners(engine), db.load_sites(engine), shifts)
+    db.save_reassignment(engine, shift.id, new_cleaner.id, plan.statuses, local_now(), plan.message)
 
 
 def reset_demo(engine: Engine) -> None:

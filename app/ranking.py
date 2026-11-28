@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app import config
-from app.models import SKILL_LABELS, Cleaner, Shift, Site
+from app.models import OPEN_STATUSES, SKILL_LABELS, Cleaner, Shift, Site
 
 # One scoring rule's result: points and the reason shown in the UI.
 RuleResult = tuple[int, str | None]
@@ -45,8 +45,12 @@ def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datet
 
 
 def weekly_hours(cleaner: Cleaner, shifts: list[Shift]) -> float:
-    """Hours this week: earlier days plus today's shifts assigned to the cleaner."""
-    today = sum(s.hours for s in shifts if s.cleaner_id == cleaner.id)
+    """Hours this week: earlier days plus today's shifts the cleaner will work.
+
+    Open shifts (waiting for a replacement) are not counted: the sick cleaner
+    will not work them.
+    """
+    today = sum(s.hours for s in shifts if s.cleaner_id == cleaner.id and s.status not in OPEN_STATUSES)
     return cleaner.hours_before_today + today
 
 

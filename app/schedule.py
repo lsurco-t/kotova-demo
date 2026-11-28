@@ -3,10 +3,8 @@
 from dataclasses import dataclass
 from datetime import date
 
-from app.models import NEEDS_REPLACEMENT, NO_CANDIDATES, STATUS_LABELS, Cleaner, Shift, Site
+from app.models import OPEN_STATUSES, STATUS_LABELS, Cleaner, Shift, Site
 from app.ranking import weekly_hours
-
-ATTENTION_STATUSES = {NEEDS_REPLACEMENT, NO_CANDIDATES}
 
 
 @dataclass
@@ -21,7 +19,7 @@ class ShiftRow:
 
     @property
     def needs_attention(self) -> bool:
-        return self.shift.status in ATTENTION_STATUSES
+        return self.shift.status in OPEN_STATUSES
 
 
 @dataclass

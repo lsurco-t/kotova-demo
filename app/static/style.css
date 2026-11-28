@@ -74,8 +74,10 @@ h2 { font-size: 1.25rem; font-weight: 800; margin-bottom: 1rem; }
 .shifts td strong { display: block; color: var(--navy); }
 .time { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
 .muted { color: var(--muted); font-size: 0.85rem; }
-.row-alert td:first-child { box-shadow: inset 4px 0 0 var(--red); }
-.row-alert { background: var(--red-bg); }
+.row-needs_replacement { background: var(--amber-bg); }
+.row-needs_replacement td:first-child { box-shadow: inset 4px 0 0 var(--amber); }
+.row-no_candidates { background: var(--red-bg); }
+.row-no_candidates td:first-child { box-shadow: inset 4px 0 0 var(--red); }
 .empty { color: var(--muted); }
 
 /* Status badges */
@@ -129,6 +131,7 @@ h2 { font-size: 1.25rem; font-weight: 800; margin-bottom: 1rem; }
 
 /* Replacement section */
 .card-alert { border-color: var(--amber); }
+.replacement-no_candidates .replacement-head strong { color: var(--red); }
 .replacement { border-top: 1px solid var(--line); padding: 1rem 0; }
 .replacement:first-of-type { border-top: 0; padding-top: 0; }
 .replacement-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 0.75rem; }

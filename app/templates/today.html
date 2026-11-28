@@ -25,7 +25,7 @@
 <section class="card card-alert">
   <h2>Sijaista tarvitaan</h2>
   {% for row in attention_rows %}
-  <article class="replacement">
+  <article class="replacement replacement-{{ row.shift.status }}">
     <header class="replacement-head">
       <div>
         <strong>{{ row.site.name }}</strong>
@@ -52,7 +52,7 @@
       </thead>
       <tbody>
         {% for row in rows %}
-        <tr class="{% if row.needs_attention %}row-alert{% endif %}">
+        <tr class="row-{{ row.shift.status }}">
           <td class="time">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}</td>
           <td>
             <strong>{{ row.site.name }}</strong>
