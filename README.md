@@ -221,6 +221,27 @@ build on every push and pull request.
 I also ran the Docker image and clicked through the demo flow by hand, and ran the whole flow in a
 headless browser (Playwright, not part of CI) at phone, tablet and desktop sizes.
 
+### Trying the outdated-page check by hand
+
+Use two browser windows, A and B (or two tabs). The other window does not update by itself; the check
+is about pressing a button on a page that is already out of date.
+
+1. In **A**, click **Nollaa demo**, then **Merkitse Matti sairaaksi**.
+2. In **A**, click the orange **Aviapoliksen hotelli** bar, then **Tarjoa vuoro: Aino Korhonen**.
+3. In **B**, reload and click the dashed Aviapoliksen bar in Aino's row. The drawer shows
+   **Aino hyväksyi / Aino kieltäytyi**. Leave it open.
+4. In **A**, click **Aino kieltäytyi**, open the shift again and click **Tarjoa vuoro: Hanna Koskinen**.
+5. In **B** (not reloaded), click **Aino hyväksyi**. The app refuses with "Vuoroa on muutettu…" and
+   **Näytä vuoron tilanne** shows the current state (waiting for Hanna). Without the version check,
+   this click would have been saved as Hanna's yes.
+
+Two saves at the very same moment cannot be clicked by hand (they must arrive within milliseconds);
+that case is covered by the tests:
+
+```bash
+.venv/bin/pytest -v -k "deciding or old_revision or outdated or double_submit"
+```
+
 ## Unfinished / known limitations
 
 - **No login.** Anyone with the link can use it. A real version needs supervisor accounts.
