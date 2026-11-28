@@ -138,15 +138,15 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 .bar-needs_replacement { background: var(--amber); color: var(--white); font-weight: 500; }
 .bar-no_candidates { background: var(--red); color: var(--white); font-weight: 500; }
 .bar-ghost {
-  background: repeating-linear-gradient(45deg, #eceff3, #eceff3 6px, #f6f7f9 6px, #f6f7f9 12px);
-  color: var(--muted); border-color: #d5dae2; text-decoration: line-through;
+  background: repeating-linear-gradient(45deg, #d5dae3, #d5dae3 4px, #f3f5f8 4px, #f3f5f8 8px);
+  color: var(--muted); border: 1px dashed #8a93a3; text-decoration: line-through;
 }
 a.bar { cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
 a.bar:hover { filter: brightness(1.1); }
 .bar-selected { outline: 3px solid var(--navy); outline-offset: 1px; }
 
 .tl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; margin: 0.75rem 0 0; }
-.legend-swatch { display: inline-block; width: 18px; height: 10px; border-radius: 2px; vertical-align: middle; margin-right: 0.3rem; }
+.legend-swatch { display: inline-block; width: 22px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 0.3rem; }
 
 /* --- Drawer (slides over the board; the board never changes size) -------- */
 .backdrop { position: fixed; inset: 0; background: rgba(0, 12, 84, 0.25); z-index: 10; }
