@@ -200,3 +200,8 @@ def test_reset_demo_restores_seed_data(client):
     page = client.get("/").text
     assert '<a class="bar' not in page
     assert "Demo nollattu" in page
+
+
+def test_browser_tab_title_names_the_app(client):
+    assert "<title>Siivousvuorot · demo</title>" in client.get("/").text
+    assert "<title>Virhe · Siivousvuorot</title>" in client.post("/cleaners/999/sick").text
