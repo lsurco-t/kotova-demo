@@ -25,18 +25,17 @@ This demo helps the **supervisor**. Mark a cleaner as sick and the app:
 ## Try it
 
 1. Open the demo link.
-2. Click **Merkitse Matti sairaaksi** in the blue hint box (or use **Merkitse sairaaksi** in the
-   **Siivoojat** list). The step bar shows where you are.
-3. Under **Sijaista tarvitaan** you see Matti's two shifts:
-   - **Aviapoliksen hotelli 15:00–18:00** has ranked candidates. Aino is the best match
-     (has worked there before, knows window cleaning). Mikko and Elina are excluded because
-     they would exceed their weekly hours. Click **Valitse** next to Aino.
-   - **Tikkurilan logistiikkakeskus 06:00–10:00** is red: everyone is busy or would go over their
-     weekly hours (open **Pois suljetut** to see why). The app suggests other times instead:
-     Pekka at 08:00, Ville at 08:30, Aino at 09:00. Open **Viesti asiakkaalle** to see the
-     message for the client, then click **Siirrä ja valitse**, or cancel the shift instead.
-4. The log on the right records every change. **Miten sijaiset valitaan?** explains the scoring.
-5. Click **Nollaa demo** to start over.
+2. Click **Merkitse Matti sairaaksi →** in the guide bar at the top. The steps show where you are,
+   and the blue bar below always shows the latest change (click **Loki** for the full log).
+3. Matti's two shifts move to **Vaatii toimia** on the left. Click one to open it on the right:
+   - **Aviapoliksen hotelli 15:00–18:00** shows ranked candidates. Aino is the best match:
+     the tags show why (has worked there, knows window cleaning). Hover a tag for the full reason.
+     **Pois suljetut** shows that Mikko and Elina would exceed their weekly hours. Click **Valitse**.
+   - **Tikkurilan logistiikkakeskus 06:00–10:00** is red: nobody can take it at that time. The app
+     offers to move it (Pekka at 08:00, Ville at 08:30, Aino at 09:00) or to cancel it, each with a
+     ready message for the client. Click **Siirrä ja valitse**, or cancel instead.
+4. When both shifts are handled, the guide shows step 3. **Miten pisteet lasketaan?** explains the scoring.
+5. Click **Nollaa demo** in the top bar to start over.
 
 ## Run locally
 
@@ -115,9 +114,13 @@ so the supervisor can see *why* someone is suggested, not just a number.
   fine here: about 35 rankings, which is instant, and easy to verify. Moving or cancelling usually
   needs the client's OK, so each option comes with a message draft. The app does not send it
   (the brief rules out real systems), so the supervisor copies it.
-- **Server-rendered HTML with HTMX.** No frontend build and no separate API. HTMX is used for one thing:
-  each open shift loads its candidate list into the page. Everything else is plain forms with a redirect
-  after each POST.
+- **Server-rendered HTML with HTMX instead of a single-page app.** One deployable, no frontend build,
+  and all logic stays in Python where it is tested. The page is a list of shifts on the left and the
+  selected shift on the right (`/?shift=ID`, so a selection survives a refresh and works without
+  JavaScript). HTMX makes the list links swap only the work area instead of reloading the page.
+  Actions (choose, move, cancel) are plain forms with a redirect, so the log and totals always update.
+  If the tool grew (drag-and-drop calendar, live updates for many supervisors), I would add a JSON API
+  and a React front end on top of the same `services.py` layer.
 - **Seed on startup.** An empty database is filled with fake data on start, so the demo works right
   after deploy with no manual steps. The data is built to show both the normal case and the
   "no candidates" case. **Nollaa demo** reloads it for today.
@@ -134,7 +137,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-93 tests:
+96 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
