@@ -48,10 +48,8 @@
 </div>
 
 <p class="tl-legend muted small">
-  <span class="legend-swatch bar-scheduled"></span> vuoro
-  <span class="legend-swatch bar-offered"></span> odottaa vastausta
-  <span class="legend-swatch bar-reassigned"></span> sijainen / siirretty
-  <span class="legend-swatch bar-needs_replacement"></span> tarvitsee sijaisen
-  <span class="legend-swatch bar-no_candidates"></span> ei sijaista
-  <span class="legend-swatch bar-ghost"></span> peruttu
+  {% for kind, label in [("scheduled", "vuoro"), ("offered", "odottaa vastausta"), ("reassigned", "sijainen / siirretty"),
+                         ("needs_replacement", "tarvitsee sijaisen"), ("no_candidates", "ei sijaista"), ("ghost", "peruttu")] %}
+  <span class="legend-item"><span class="legend-swatch bar-{{ kind }}"></span>{{ label }}</span>
+  {% endfor %}
 </p>

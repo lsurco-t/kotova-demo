@@ -22,6 +22,19 @@
     function useEditedText(link) {
       link.href = link.href.replace(/body=.*$/, "body=" + encodeURIComponent(draftText(link)));
     }
+    // On a narrow screen the timeline scrolls sideways: show the selected or first
+    // shift that needs action instead of 05:00. Runs on load and after each HTMX swap.
+    function scrollTimelineToAction() {
+      const card = document.querySelector(".timeline-card");
+      if (!card || card.scrollWidth <= card.clientWidth) return;
+      const bar = card.querySelector(".bar-selected") || card.querySelector("a.bar");
+      const label = card.querySelector(".tl-label");
+      if (!bar || !label) return;
+      const offset = bar.getBoundingClientRect().left - label.getBoundingClientRect().right;
+      card.scrollLeft += offset - 12;
+    }
+    document.addEventListener("DOMContentLoaded", scrollTimelineToAction);
+    document.addEventListener("htmx:afterSettle", scrollTimelineToAction);
   </script>
 </head>
 <body>

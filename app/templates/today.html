@@ -19,7 +19,8 @@
   <ol class="steps">
     {% for label in ["Merkitse sairaaksi", "Ratkaise vuorot", "Valmis"] %}
     <li class="{% if loop.index == step %}step-active{% elif loop.index < step %}step-done{% endif %}">
-      <span class="step-number">{% if loop.index < step %}✓{% else %}{{ loop.index }}{% endif %}</span>{{ label }}
+      <span class="step-number">{% if loop.index < step %}✓{% else %}{{ loop.index }}{% endif %}</span>
+      <span class="step-label">{{ label }}</span>
     </li>
     {% endfor %}
   </ol>

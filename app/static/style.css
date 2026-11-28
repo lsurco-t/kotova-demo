@@ -101,9 +101,11 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 .timeline { min-width: 900px; }
 .tl-row { display: flex; border-bottom: 1px solid var(--line); }
 .tl-row:last-child { border-bottom: 0; }
+/* The name column stays in place when the timeline scrolls sideways (narrow screens). */
 .tl-label {
   width: var(--label-width); flex: none; display: flex; flex-direction: column; justify-content: center;
   padding: 0.3rem 0.75rem 0.3rem 0; font-size: 0.95rem; line-height: 1.25;
+  position: sticky; left: 0; z-index: 2; background: var(--white);
 }
 .tl-label strong { color: var(--navy); font-weight: 500; }
 .tl-label .muted { font-size: 0.8rem; }
@@ -127,6 +129,7 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 
 /* A sick cleaner's row is tinted so their open (red/orange) shifts stand out. */
 .tl-sick { background: var(--red-bg); }
+.tl-sick .tl-label { background: var(--red-bg); }
 .tl-sick .tl-label strong { color: var(--muted); text-decoration: line-through; }
 
 /* Bars */
@@ -153,7 +156,8 @@ a.bar { cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
 a.bar:hover { filter: brightness(1.1); }
 .bar-selected { outline: 3px solid var(--navy); outline-offset: 1px; }
 
-.tl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; margin: 0.75rem 0 0; font-size: 0.85rem; }
+.tl-legend { position: sticky; left: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; margin: 0.75rem 0 0; font-size: 0.85rem; }
+.legend-item { white-space: nowrap; }
 .legend-swatch { display: inline-block; width: 22px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 0.3rem; }
 
 /* --- Drawer (slides over the board; the board never changes size) -------- */
@@ -264,8 +268,37 @@ a.bar:hover { filter: brightness(1.1); }
   .bar { font-size: 0.95rem; padding: 0 0.7rem; }
 }
 
-/* --- Narrow screens: the timeline scrolls sideways, the drawer fills the screen --- */
+/* --- Phones and tablets: bigger tap targets (at least ~40px high) --- */
+@media (pointer: coarse) {
+  .btn-small { min-height: 40px; padding: 0.5rem 0.9rem; font-size: 0.85rem; }
+  .btn-primary-wide, .btn-secondary-wide { min-height: 48px; }
+  .close { font-size: 2rem; padding: 0.1rem 0.6rem; }
+  .message summary, .more summary { padding: 0.35rem 0; }
+}
+
+/* --- Narrow screens: compact header and guide, narrow sticky name column,
+   the timeline scrolls sideways and the drawer fills the screen --- */
 @media (max-width: 700px) {
-  .guide-action { flex-wrap: wrap; }
-  .drawer { padding: 1rem; }
+  :root { --label-width: 112px; --bar-height: 40px; }
+  .wrap { padding: 0 0.75rem; }
+  .topbar-inner { gap: 0.4rem 1rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+  .brand { font-size: 1.1rem; }
+  .topbar-right { gap: 0.4rem 0.9rem; font-size: 0.85rem; }
+
+  .guide { margin-top: 0.75rem; padding: 0.6rem 0.75rem; gap: 0.6rem; }
+  .steps { gap: 0.6rem; }
+  .steps li:not(.step-active) .step-label { display: none; }  /* numbers only, except the current step */
+  .guide-action { flex-wrap: wrap; font-size: 0.88rem; }
+  .guide-action form, .guide-action .btn { width: 100%; text-align: center; }
+  .guide-action .btn { padding: 0.7rem 1rem; }
+
+  .timeline-card { padding: 0.4rem 0.5rem 0.6rem 0; }
+  .timeline { min-width: 1000px; }
+  .tl-label { font-size: 0.85rem; padding-left: 0.6rem; padding-right: 0.5rem; }
+  .tl-label .muted { font-size: 0.75rem; }
+  .tl-label-link { margin-left: 0; }
+  .tl-legend { padding-left: 0.6rem; }
+
+  .drawer { padding: 1rem 1rem 2rem; }
+  .answer-buttons { grid-template-columns: 1fr; }
 }
