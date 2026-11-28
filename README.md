@@ -25,18 +25,19 @@ This demo helps the **supervisor**. Mark a cleaner as sick and the app:
 ## Try it
 
 1. Open the demo link.
-2. Click **Merkitse Matti sairaaksi →** in the guide bar at the top. The steps show where you are,
-   and the blue bar below always shows the latest change (click **Loki** for the full log).
-3. Matti's two shifts move to **Vaatii toimia** at the top of the list. Click one to open it next to
-   the list (only shifts that need action open; **×** closes the panel):
-   - **Aviapoliksen hotelli 15:00–18:00** shows ranked candidates. Aino is the best match:
-     the tags show why (has worked there, knows window cleaning). Hover a tag for the full reason.
-     **Pois suljetut** shows that Mikko and Elina would exceed their weekly hours. Click **Valitse**.
-   - **Tikkurilan logistiikkakeskus 06:00–10:00** is red: nobody can take it at that time. The app
-     offers to move it (Pekka at 08:00, Ville at 08:30, Aino at 09:00) or to cancel it, each with a
-     ready message for the client. Click **Siirrä ja valitse**, or cancel instead.
-4. When both shifts are handled, the guide shows step 3. **Miten pisteet lasketaan?** explains the scoring.
-5. Click **Nollaa demo** in the top bar to start over.
+2. The page shows today as a timeline: one row per cleaner, each shift as a bar. Click
+   **Merkitse Matti sairaaksi →** in the guide bar. The blue bar below always shows the latest change
+   (click **Loki** for the full log).
+3. Matti's shifts turn grey in his row and appear in red/orange in the **Avoimet** row at the top.
+   Click **Ratkaise seuraava →** or a bar to open it in a drawer on the right:
+   - **Aviapoliksen hotelli 15:00–18:00**: Aino is recommended (has worked there, knows window
+     cleaning). Hover a tag for the full reason; **Pois suljetut** shows that Mikko and Elina would
+     exceed their weekly hours. Click **Valitse Aino Korhonen**.
+   - **Tikkurilan logistiikkakeskus 06:00–10:00**: nobody can take it at 06:00. The recommended fix is to
+     move it to 08:00 for Pekka, with a ready message for the client. Other times and cancelling are
+     listed below. Click **Siirrä ja valitse Pekka Heikkinen**.
+4. The bars move to Aino's and Pekka's rows and the guide shows step 3. Click any cleaner's name to see
+   their day or mark them sick. **Nollaa demo** in the top bar starts over.
 
 ## Run locally
 
@@ -74,6 +75,7 @@ app/
   workflow.py   pure: which shifts a sickness affects, new statuses, log texts
   escalation.py pure: other times when someone is free, client message drafts
   schedule.py   pure: rows and totals for the today view
+  timeline.py   pure: bar positions (% of the day) and stacking for the timeline
   db.py         SQLAlchemy Core tables and queries
   models.py     plain dataclasses shared by all layers
   config.py     every tunable number (weights, limits) in one place
@@ -115,14 +117,17 @@ so the supervisor can see *why* someone is suggested, not just a number.
   fine here: about 35 rankings, which is instant, and easy to verify. Moving or cancelling usually
   needs the client's OK, so each option comes with a message draft. The app does not send it
   (the brief rules out real systems), so the supervisor copies it.
+- **A day timeline, like shift-planning tools.** One row per cleaner, shifts as bars, open shifts in
+  their own row at the top. It shows *why* the ranking says what it says: you can see who is busy when,
+  and where a moved shift fits. Details open in a drawer over the timeline (`/?shift=ID`,
+  `/?cleaner=ID`), so the page never changes shape, and each drawer leads with one recommended action.
+  Bar positions are percentages from a pure function, so the layout is plain CSS and easy to test.
 - **Server-rendered HTML with HTMX instead of a single-page app.** One deployable, no frontend build,
-  and all logic stays in Python where it is tested. The page is the day's shift list (or the cleaners,
-  in the second tab). Clicking a shift that needs action opens it in a panel next to the list
-  (`/?shift=ID`, so it survives a refresh and works without JavaScript). HTMX makes the list and tab
-  links swap only the work area instead of reloading the page.
-  Actions (choose, move, cancel) are plain forms with a redirect, so the log and totals always update.
-  If the tool grew (drag-and-drop calendar, live updates for many supervisors), I would add a JSON API
-  and a React front end on top of the same `services.py` layer.
+  and all logic stays in Python where it is tested. HTMX makes timeline links open and close the drawer
+  without reloading the page. Actions (choose, move, cancel, mark sick) are plain forms with a
+  redirect, so the log, totals and guide always update. If the tool grew (drag-and-drop planning, live
+  updates for many supervisors), I would add a JSON API and a React front end on top of the same
+  `services.py` layer.
 - **Seed on startup.** An empty database is filled with fake data on start, so the demo works right
   after deploy with no manual steps. The data is built to show both the normal case and the
   "no candidates" case. **Nollaa demo** reloads it for today.
@@ -139,7 +144,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-98 tests:
+110 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
@@ -148,6 +153,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
   a change, server-side eligibility check for reassigning and moving, cancelling, log texts.
 - `test_escalation.py`: time suggestions (nearest first, inside the working day, one per cleaner,
   none when nobody is ever free) and client messages.
+- `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts).
 - `test_schedule.py`, `test_db.py`: view rows and totals, seeding, saving and loading data.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) and error
   cases (unknown ids, invalid input, bad time, assigning an excluded cleaner) on a temporary database.
@@ -169,5 +175,6 @@ I also ran the Docker image and clicked through the demo flow by hand.
 - **No real travel times.** "Same area" is a simple match on area name, not distance or public transport.
 - **Late check-in not done.** The optional "not checked in 15 min after start" flag is not built.
 - **One day only.** The view shows today; sickness cannot be undone except by resetting the demo.
+- **Small screens.** The timeline scrolls sideways on a phone; a phone-first list view would be next.
 - **No protection against two supervisors at once.** Two people picking a replacement at the same
   moment are not handled.
