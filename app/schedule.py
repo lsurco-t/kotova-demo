@@ -40,9 +40,9 @@ class CleanerRow:
 
 
 def build_cleaner_rows(cleaners: list[Cleaner], shifts: list[Shift]) -> list[CleanerRow]:
-    """Each cleaner with this week's hours, sick ones first so they stand out."""
+    """Each cleaner with this week's hours, by name (a stable order for the timeline rows)."""
     rows = [CleanerRow(c, weekly_hours(c, shifts)) for c in cleaners]
-    return sorted(rows, key=lambda r: (not r.cleaner.is_sick, r.cleaner.name))
+    return sorted(rows, key=lambda r: r.cleaner.name)
 
 
 def build_day_rows(shifts: list[Shift], sites: list[Site], cleaners: list[Cleaner]) -> list[ShiftRow]:
@@ -84,3 +84,19 @@ def current_step(rows: list[ShiftRow]) -> int:
 def select_row(rows: list[ShiftRow], requested_id: int | None) -> ShiftRow | None:
     """The clicked shift, if it exists and needs action. Covered shifts have nothing to open."""
     return next((r for r in rows if r.shift.id == requested_id and r.needs_attention), None)
+
+
+@dataclass
+class CleanerDetail:
+    cleaner_row: CleanerRow
+    shift_rows: list[ShiftRow]  # the cleaner's shifts today, including ones they lost
+
+
+def select_cleaner(
+    cleaner_rows: list[CleanerRow], rows: list[ShiftRow], cleaner_id: int | None
+) -> CleanerDetail | None:
+    """The clicked cleaner with their shifts today, or None."""
+    cleaner_row = next((cr for cr in cleaner_rows if cr.cleaner.id == cleaner_id), None)
+    if cleaner_row is None:
+        return None
+    return CleanerDetail(cleaner_row, [r for r in rows if r.shift.cleaner_id == cleaner_id])

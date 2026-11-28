@@ -15,18 +15,12 @@ def mark_matti_sick(client) -> None:
 
 # --- front page ---------------------------------------------------------------
 
-def test_front_page_lists_shifts_without_detail_panel(client):
+def test_front_page_shows_timeline_without_drawer(client):
     page = client.get("/").text
-    assert "Päivän vuorot (15)" in page
+    assert 'class="timeline"' in page
     assert "Tikkurilan logistiikkakeskus" in page
-    assert "Vaatii toimia" not in page
-    assert "detail-pane" not in page
-
-
-def test_cleaners_tab_lists_cleaners_with_mark_sick_buttons(client):
-    page = client.get("/?view=cleaners").text
-    assert page.count(">Merkitse sairaaksi</button>") == 10
-    assert "Päivän vuorot" not in page
+    assert "Ei avoimia vuoroja" in page
+    assert 'class="drawer"' not in page
 
 
 def test_front_page_shows_guide_and_quick_demo_button(client):
@@ -40,23 +34,33 @@ def test_static_css_is_served(client):
     assert client.get("/static/style.css").status_code == 200
 
 
+def test_clicking_a_cleaner_opens_drawer_with_mark_sick_button(client):
+    page = client.get(f"/?cleaner={AINO}").text
+    assert 'class="drawer"' in page
+    assert "Merkitse Aino Korhonen sairaaksi" in page
+    assert "Kampin toimistotalo" in page
+
+
+def test_unknown_cleaner_in_url_shows_no_drawer(client):
+    assert 'class="drawer"' not in client.get("/?cleaner=999").text
+
+
 # --- marking sick ---------------------------------------------------------------
 
-def test_marking_sick_moves_shifts_to_needs_action_and_logs_it(client):
+def test_marking_sick_moves_shifts_to_open_lane_and_logs_it(client):
     mark_matti_sick(client)
     page = client.get("/").text
-    assert "Vaatii toimia (2)" in page
-    assert "status-no_candidates" in page and "status-needs_replacement" in page
-    assert "(sairas)" in page
+    assert "bar-no_candidates" in page and "bar-needs_replacement" in page  # open lane
+    assert page.count('class="bar bar-ghost"') == 2  # Matti's own lane (the legend has one more)
     assert "2 vuoroa tarvitsee sijaisen. 1 vuorolle ei löydy sijaista." in page  # latest log line
     assert "Kokeile:" not in page
 
 
-def test_no_shift_opens_until_the_supervisor_clicks_one(client):
+def test_after_marking_sick_guide_links_to_first_open_shift(client):
     mark_matti_sick(client)
     page = client.get("/").text
-    assert "detail-pane" not in page
-    assert page.count("Avaa →") == 2  # both flagged shifts can be opened
+    assert 'class="drawer"' not in page
+    assert f'href="/?shift={MORNING}">Ratkaise seuraava' in page
 
 
 def test_marking_sick_twice_is_rejected(client):
@@ -67,24 +71,26 @@ def test_marking_sick_twice_is_rejected(client):
 
 
 def test_sick_cleaner_hours_drop_after_marking_sick(client):
-    assert "29 / 37.5 h" in client.get("/?view=cleaners").text  # Matti: 22 + 4 + 3
+    assert "29 / 37.5 h" in client.get(f"/?cleaner={MATTI}").text  # Matti: 22 + 4 + 3
     mark_matti_sick(client)
-    assert "22 / 37.5 h" in client.get("/?view=cleaners").text
+    assert "22 / 37.5 h" in client.get(f"/?cleaner={MATTI}").text
 
 
 # --- selecting and resolving a shift ---------------------------------------------
 
-def test_selected_shift_ranks_aino_first_with_reason_tags(client):
+def test_open_shift_drawer_recommends_aino_with_reason_tags(client):
     mark_matti_sick(client)
     page = client.get(f"/?shift={AFTERNOON}").text
-    table = page[page.index('<table class="candidates">'):]  # names also appear in the shift list
-    assert table.index("Aino Korhonen") < table.index("Pekka Heikkinen")
-    assert "Paras" in page and "kohde tuttu +3" in page
+    drawer = page[page.index('class="drawer"'):]  # names also appear in the timeline
+    assert "Suositeltu sijainen" in drawer
+    assert "Valitse Aino Korhonen" in drawer
+    assert drawer.index("Aino Korhonen") < drawer.index("Pekka Heikkinen")
+    assert "kohde tuttu +3" in drawer
     assert "viikkotunnit ylittyisivät" in page  # Mikko and Elina in "Pois suljetut"
 
 
-def test_covered_shift_does_not_open_a_detail_panel(client):
-    assert "detail-pane" not in client.get("/?shift=2").text
+def test_covered_shift_does_not_open_a_drawer(client):
+    assert 'class="drawer"' not in client.get("/?shift=2").text
 
 
 def test_unknown_selected_shift_falls_back_to_default_view(client):
@@ -118,8 +124,8 @@ def test_assigning_shift_that_needs_no_replacement_is_rejected(client):
 def test_no_candidates_detail_offers_other_times_messages_and_reasons(client):
     mark_matti_sick(client)
     page = client.get(f"/?shift={MORNING}").text
-    assert "klo 08:00–12:00" in page and "Pekka Heikkinen" in page
-    assert "Siirrä ja valitse" in page
+    assert "Suositeltu: siirrä vuoro" in page and "klo 08:00–12:00" in page
+    assert "Siirrä ja valitse Pekka Heikkinen" in page
     assert "Ehdotamme uudeksi ajaksi klo 08:00–12:00" in page
     assert "joudumme valitettavasti perumaan" in page
     assert "Pois suljetut (10)" in page
@@ -190,5 +196,5 @@ def test_reset_demo_restores_seed_data(client):
     mark_matti_sick(client)
     client.post("/demo/reset")
     page = client.get("/").text
-    assert "Vaatii toimia" not in page
+    assert "Ei avoimia vuoroja" in page
     assert "Demo nollattu" in page

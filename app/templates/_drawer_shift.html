@@ -1,0 +1,148 @@
+{# Drawer for an open shift: one recommended action, then the other options. #}
+{% set row = shift_detail.row %}
+{% set shift = row.shift %}
+{% set result = shift_detail.result %}
+
+{% macro reason_tags(reasons) -%}
+<div class="tags">
+  {% for reason in reasons %}
+  <span class="tag {% if reason.points %}tag-plus{% endif %}" title="{{ reason }}">{{ reason.tag }} +{{ reason.points }}</span>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro message_box(text, label="Viesti asiakkaalle") -%}
+<details class="message">
+  <summary>{{ label }}</summary>
+  <textarea rows="6">{{ text }}</textarea>
+  <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
+</details>
+{%- endmacro %}
+
+<header class="drawer-head">
+  <div>
+    <span class="badge badge-{{ shift.status }}">{{ row.status_label }}</span>
+    <h2>{{ row.site.name }}</h2>
+    <p class="muted">
+      {{ shift.start.strftime('%H:%M') }}–{{ shift.end.strftime('%H:%M') }} · {{ row.site.area }}
+      {% if row.site.required_skill %} · vaatii {{ skill_labels[row.site.required_skill] }}{% endif %}
+      <br>{{ row.cleaner.name if row.cleaner else "–" }} sairastui
+    </p>
+  </div>
+  <a class="close" href="/" title="Sulje" aria-label="Sulje"
+     hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">×</a>
+</header>
+
+{% if result.has_candidates %}
+  {% set best = result.candidates[0] %}
+  <section class="recommended">
+    <h3 class="section-label">Suositeltu sijainen</h3>
+    <div class="recommended-main">
+      <div>
+        <strong class="recommended-name">{{ best.cleaner.name }}</strong>
+        {{ reason_tags(best.reasons) }}
+      </div>
+      <span class="score">{{ best.score }} p</span>
+    </div>
+    <form method="post" action="/shifts/{{ shift.id }}/assign">
+      <input type="hidden" name="cleaner_id" value="{{ best.cleaner.id }}">
+      <button class="btn btn-primary-wide" type="submit">Valitse {{ best.cleaner.name }}</button>
+    </form>
+  </section>
+
+  {% if result.candidates | length > 1 %}
+  <section>
+    <h3 class="section-label">Muut vaihtoehdot</h3>
+    <ul class="option-list">
+      {% for cand in result.candidates[1:] %}
+      <li>
+        <div>
+          <strong>{{ cand.cleaner.name }}</strong>
+          {{ reason_tags(cand.reasons) }}
+        </div>
+        <span class="score score-small">{{ cand.score }} p</span>
+        <form method="post" action="/shifts/{{ shift.id }}/assign">
+          <input type="hidden" name="cleaner_id" value="{{ cand.cleaner.id }}">
+          <button class="btn btn-small" type="submit">Valitse</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+{% else %}
+  <p class="no-candidates">Kukaan ei voi ottaa vuoroa klo {{ shift.start.strftime('%H:%M') }}–{{ shift.end.strftime('%H:%M') }}.</p>
+
+  {% if shift_detail.suggestions %}
+  {% set first = shift_detail.suggestions[0] %}
+  <section class="recommended">
+    <h3 class="section-label">Suositeltu: siirrä vuoro</h3>
+    <div class="recommended-main">
+      <div>
+        <strong class="recommended-name">klo {{ first.suggestion.start.strftime('%H:%M') }}–{{ first.suggestion.end.strftime('%H:%M') }}</strong>
+        <span>{{ first.suggestion.candidate.cleaner.name }}</span>
+        {{ reason_tags(first.suggestion.candidate.reasons) }}
+      </div>
+    </div>
+    {{ message_box(first.client_message, "Viesti asiakkaalle uudesta ajasta") }}
+    <form method="post" action="/shifts/{{ shift.id }}/reschedule">
+      <input type="hidden" name="start" value="{{ first.suggestion.start.strftime('%H:%M') }}">
+      <input type="hidden" name="cleaner_id" value="{{ first.suggestion.candidate.cleaner.id }}">
+      <button class="btn btn-primary-wide" type="submit">Siirrä ja valitse {{ first.suggestion.candidate.cleaner.name }}</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <section>
+    <h3 class="section-label">Muut vaihtoehdot</h3>
+    <ul class="option-list">
+      {% for item in shift_detail.suggestions[1:] %}
+      <li>
+        <div>
+          <strong>klo {{ item.suggestion.start.strftime('%H:%M') }}–{{ item.suggestion.end.strftime('%H:%M') }}</strong>
+          <span class="muted">{{ item.suggestion.candidate.cleaner.name }}</span>
+          {{ message_box(item.client_message) }}
+        </div>
+        <form method="post" action="/shifts/{{ shift.id }}/reschedule">
+          <input type="hidden" name="start" value="{{ item.suggestion.start.strftime('%H:%M') }}">
+          <input type="hidden" name="cleaner_id" value="{{ item.suggestion.candidate.cleaner.id }}">
+          <button class="btn btn-small" type="submit">Siirrä</button>
+        </form>
+      </li>
+      {% endfor %}
+      <li class="option-cancel">
+        <div>
+          <strong>Peru vuoro</strong>
+          <span class="muted">{% if not shift_detail.suggestions %}Kukaan ei vapaudu tänään vuoron mittaiseksi ajaksi.{% endif %}</span>
+          {{ message_box(shift_detail.cancellation_message) }}
+        </div>
+        <form method="post" action="/shifts/{{ shift.id }}/cancel"
+              onsubmit="return confirm('Perutaanko vuoro? Merkitse vasta kun viesti on lähetetty asiakkaalle.')">
+          <button class="btn btn-small btn-small-danger" type="submit">Peru</button>
+        </form>
+      </li>
+    </ul>
+  </section>
+{% endif %}
+
+<footer class="drawer-foot">
+  {% if result.excluded %}
+  <details class="more">
+    <summary>Pois suljetut ({{ result.excluded | length }})</summary>
+    <ul>
+      {% for ex in result.excluded %}<li><strong>{{ ex.cleaner.name }}</strong>: {{ ex.reason }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  <details class="more">
+    <summary>Miten pisteet lasketaan?</summary>
+    <p>Pois suljetaan siivooja, joka on sairas, jolla on päällekkäinen vuoro tai jonka viikkotunnit ylittyisivät.
+      Muut saavat pisteitä:</p>
+    <table class="rules">
+      {% for text, points in scoring_rules %}<tr><td>{{ text }}</td><td class="num">+{{ points }}</td></tr>{% endfor %}
+    </table>
+    <p class="muted">Tasapisteissä etusijalla on se, jolla on vähemmän tunteja. Jos kukaan ei voi ottaa vuoroa,
+      sovellus ehdottaa lähimpiä aikoja, joihin joku vapautuu. Viestejä ei lähetetä: kopioi ja lähetä itse.</p>
+  </details>
+</footer>

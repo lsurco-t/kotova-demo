@@ -5,8 +5,8 @@
 <div class="topbar-right">
   <span class="day">{{ day_label }}</span>
   <span class="totals">
-    {{ summary.shift_count }} vuoroa · {{ summary.site_count }} kohdetta ·
-    <span class="{% if summary.attention_count %}totals-alert{% endif %}">{{ summary.attention_count }} vaatii toimia</span>
+    {{ summary.shift_count }} vuoroa ·
+    <span class="{% if summary.attention_count %}totals-alert{% endif %}">{{ summary.attention_count }} avointa</span>
   </span>
   <form method="post" action="/demo/reset" onsubmit="return confirm('Nollataanko demo? Kaikki muutokset poistetaan.')">
     <button class="btn btn-ghost-light" type="submit">Nollaa demo</button>
@@ -15,10 +15,10 @@
 {% endblock %}
 
 {% block content %}
-{# --- Guide: where you are in the demo, and the next action --- #}
+{# --- Guide: where you are in the demo, and the one next action --- #}
 <section class="guide">
   <ol class="steps">
-    {% for label in ["Merkitse sairaaksi", "Ratkaise vuorot", "Valmis"] %}
+    {% for label in ["Merkitse sairaaksi", "Ratkaise avoimet vuorot", "Valmis"] %}
     <li class="{% if loop.index == step %}step-active{% elif loop.index < step %}step-done{% endif %}">
       <span class="step-number">{% if loop.index < step %}✓{% else %}{{ loop.index }}{% endif %}</span>{{ label }}
     </li>
@@ -30,12 +30,13 @@
     <form method="post" action="/cleaners/{{ demo_cleaner.id }}/sick">
       <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi →</button>
     </form>
-    {% elif step == 2 %}
-    <span>Avaa punainen tai oranssi vuoro listasta ja ratkaise se.</span>
+    {% elif step == 2 and next_open %}
+    <span>Avoimet vuorot näkyvät aikajanan ylimmällä rivillä.</span>
+    <a class="btn btn-accent" href="/?shift={{ next_open.shift.id }}">Ratkaise seuraava →</a>
     {% elif step == 3 %}
     <span>Kaikki vuorot hoidettu. Muutokset näkyvät lokissa.</span>
     {% else %}
-    <span>Merkitse siivooja sairaaksi Siivoojat-välilehdeltä.</span>
+    <span>Klikkaa siivoojan nimeä merkitäksesi hänet sairaaksi.</span>
     {% endif %}
   </div>
 </section>
@@ -58,40 +59,22 @@
   </ol>
 </details>
 
-{# --- Work area. The tabs switch between shifts and cleaners. Clicking a shift that
-     needs action opens it in a panel next to the list (/?shift=ID).
-     Links in the list are boosted: HTMX swaps only this block instead of reloading the page.
-     Forms (Valitse, Siirrä, Peru) are not boosted: they reload the page so the log and totals update. --- #}
-<div id="workspace" class="workspace {% if detail %}workspace-split{% endif %}">
-  <section class="list-pane card">
-    <nav class="tabs"
-         hx-boost="true" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML show:none">
-      <a href="/" class="{% if not show_cleaners %}tab-active{% endif %}">Vuorot</a>
-      <a href="/?view=cleaners" class="{% if show_cleaners %}tab-active{% endif %}">Siivoojat</a>
-    </nav>
-
-    {% if show_cleaners %}
-      {% include "_cleaners.html" %}
-    {% else %}
-    <div class="shift-list"
-         hx-boost="true" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML show:none">
-      {% if attention_rows %}
-      <h3 class="list-title list-title-alert">Vaatii toimia ({{ attention_rows | length }})</h3>
-      {% for row in attention_rows %}{% include "_shift_row.html" %}{% endfor %}
-      {% endif %}
-
-      <h3 class="list-title">{% if attention_rows %}Muut vuorot{% else %}Päivän vuorot{% endif %} ({{ other_rows | length }})</h3>
-      {% for row in other_rows %}{% include "_shift_row.html" %}{% else %}
-      <p class="empty">Ei vuoroja tälle päivälle. Paina "Nollaa demo" ladataksesi tämän päivän vuorot.</p>
-      {% endfor %}
-    </div>
-    {% endif %}
+{# --- Board: the timeline, plus a drawer over it for the clicked shift or cleaner.
+     Links on the board are boosted: HTMX swaps only #board, so opening and closing
+     the drawer does not reload the page. Forms are not boosted: they reload the page
+     so the log, totals and guide update. --- #}
+<div id="board">
+  <section class="card timeline-card"
+           hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">
+    {% include "_timeline.html" %}
   </section>
 
-  {% if detail %}
-  <section class="detail-pane card">
-    {% include "_shift_detail.html" %}
-  </section>
+  {% if shift_detail or cleaner_detail %}
+  <a class="backdrop" href="/" aria-label="Sulje"
+     hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none"></a>
+  <aside class="drawer" role="dialog" aria-modal="true">
+    {% if shift_detail %}{% include "_drawer_shift.html" %}{% else %}{% include "_drawer_cleaner.html" %}{% endif %}
+  </aside>
   {% endif %}
 </div>
 {% endblock %}

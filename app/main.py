@@ -51,8 +51,8 @@ def back_to_front_page() -> RedirectResponse:
 
 # --- routes --------------------------------------------------------------
 
-def today_view(request: Request, shift: int | None = None, view: str | None = None) -> HTMLResponse:
-    context = services.today_page(request.app.state.engine, shift, show_cleaners=view == "cleaners")
+def today_view(request: Request, shift: int | None = None, cleaner: int | None = None) -> HTMLResponse:
+    context = services.today_page(request.app.state.engine, shift_id=shift, cleaner_id=cleaner)
     return templates.TemplateResponse(request, "today.html", context)
 
 

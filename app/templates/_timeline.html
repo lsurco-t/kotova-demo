@@ -1,0 +1,71 @@
+{# Day timeline: one row per cleaner, open shifts on top. Bars are positioned in % of the day. #}
+{% macro bar_label(bar) -%}
+{{ bar.row.site.name }} {{ bar.row.shift.start.strftime('%H:%M') }}–{{ bar.row.shift.end.strftime('%H:%M') }} · {{ bar.row.status_label }}
+{%- endmacro %}
+
+<div class="timeline">
+  {# Hour scale #}
+  <div class="tl-row tl-scale">
+    <div class="tl-label"></div>
+    <div class="tl-track-area">
+      {% for label, left in timeline.hour_marks %}
+      <span class="tl-hour" style="left: {{ left }}%">{{ label }}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# Open shifts #}
+  <div class="tl-row tl-open {% if timeline.open_lane.tracks[0] %}tl-open-active{% endif %}">
+    <div class="tl-label">
+      <strong>Avoimet</strong>
+      <span class="muted">{{ timeline.open_lane.tracks | sum(start=[]) | length }} vuoroa</span>
+    </div>
+    <div class="tl-track-area">
+      {% for track in timeline.open_lane.tracks %}
+      <div class="tl-track">
+        {% for bar in track %}
+        <a class="bar bar-{{ bar.kind }} {% if selected and selected.shift.id == bar.row.shift.id %}bar-selected{% endif %}"
+           style="left: {{ bar.left }}%; width: {{ bar.width }}%"
+           href="/?shift={{ bar.row.shift.id }}" title="{{ bar_label(bar) }}">
+          <span>{{ bar.row.site.name }}</span>
+        </a>
+        {% endfor %}
+        {% if not track %}<span class="tl-empty">Ei avoimia vuoroja</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# One row per cleaner; the name opens the cleaner drawer #}
+  {% for lane in timeline.lanes %}
+  {% set c = lane.cleaner_row.cleaner %}
+  <div class="tl-row {% if c.is_sick %}tl-sick{% endif %}">
+    <a class="tl-label tl-label-link" href="/?cleaner={{ c.id }}" title="Avaa {{ c.name }}">
+      <strong>{{ c.name }}</strong>
+      {% if c.is_sick %}
+      <span class="badge badge-sick">Sairas</span>
+      {% else %}
+      <span class="muted">{{ '%g' % lane.cleaner_row.week_hours }} / {{ '%g' % c.max_weekly_hours }} h</span>
+      {% endif %}
+    </a>
+    <div class="tl-track-area">
+      {% for track in lane.tracks %}
+      <div class="tl-track">
+        {% for bar in track %}
+        <span class="bar bar-{{ bar.kind }}" style="left: {{ bar.left }}%; width: {{ bar.width }}%"
+              title="{{ bar_label(bar) }}"><span>{{ bar.row.site.name }}</span></span>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<p class="tl-legend muted small">
+  <span class="legend-swatch bar-scheduled"></span> vuoro
+  <span class="legend-swatch bar-reassigned"></span> sijainen / siirretty
+  <span class="legend-swatch bar-needs_replacement"></span> tarvitsee sijaisen
+  <span class="legend-swatch bar-no_candidates"></span> ei sijaista
+  <span class="legend-swatch bar-ghost"></span> sairastuneen vuoro
+</p>

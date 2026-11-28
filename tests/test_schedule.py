@@ -68,3 +68,21 @@ def test_select_row_opens_only_shifts_needing_action():
     assert select_row(rows, 1) is None      # covered shift: nothing to open
     assert select_row(rows, None) is None   # nothing clicked: no panel
     assert select_row(rows, 999) is None
+
+
+def test_cleaner_rows_are_sorted_by_name_even_when_sick():
+    from app.schedule import build_cleaner_rows
+
+    cleaners = [Cleaner(1, "Ville", "x"), Cleaner(2, "Aino", "x", is_sick=True)]
+    assert [r.cleaner.name for r in build_cleaner_rows(cleaners, [])] == ["Aino", "Ville"]
+
+
+def test_select_cleaner_returns_cleaner_with_todays_shifts():
+    from app.schedule import build_cleaner_rows, select_cleaner
+
+    shifts = [Shift(1, 1, 1, at(8), at(9)), Shift(2, 2, 2, at(8), at(9))]
+    rows = build_day_rows(shifts, SITES, CLEANERS + [Cleaner(2, "Aino", "x")])
+    detail = select_cleaner(build_cleaner_rows(CLEANERS, shifts), rows, 1)
+    assert detail.cleaner_row.cleaner.name == "Matti"
+    assert [r.shift.id for r in detail.shift_rows] == [1]
+    assert select_cleaner(build_cleaner_rows(CLEANERS, shifts), rows, 999) is None

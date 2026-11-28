@@ -21,10 +21,12 @@ from app.schedule import (
     build_day_rows,
     current_step,
     finnish_date,
+    select_cleaner,
     select_row,
     summarize_day,
 )
 from app.seed import DEMO_CLEANER_ID
+from app.timeline import build_timeline
 from app.workflow import (
     cancellation_problem,
     plan_cancellation,
@@ -86,29 +88,27 @@ def raise_if(problem: str | None) -> None:
 
 # --- use cases -----------------------------------------------------------
 
-def today_page(engine: Engine, selected_shift_id: int | None = None, show_cleaners: bool = False) -> dict:
-    """Everything the front page shows.
-
-    The tabs switch between the shift list and the cleaner list. A shift that
-    needs action opens a detail panel next to the list when clicked.
-    """
+def today_page(engine: Engine, shift_id: int | None = None, cleaner_id: int | None = None) -> dict:
+    """Everything the front page shows: the day timeline, and a drawer for the
+    clicked open shift (?shift=ID) or cleaner (?cleaner=ID)."""
     day = local_today()
     shifts, cleaners = db.load_shifts_for_day(engine, day), db.load_cleaners(engine)
     rows = build_day_rows(shifts, db.load_sites(engine), cleaners)
-    selected = None if show_cleaners else select_row(rows, selected_shift_id)
+    cleaner_rows = build_cleaner_rows(cleaners, shifts)
+    selected = select_row(rows, shift_id)
+    open_rows = [r for r in rows if r.needs_attention]
     return {
         "day_label": finnish_date(day),
-        "attention_rows": [r for r in rows if r.needs_attention],
-        "other_rows": [r for r in rows if not r.needs_attention],
+        "timeline": build_timeline(rows, cleaner_rows, day),
         "selected": selected,
-        "detail": shift_detail(selected, cleaners, shifts) if selected else None,
-        "show_cleaners": show_cleaners,
-        "skill_labels": SKILL_LABELS,
+        "shift_detail": shift_detail(selected, cleaners, shifts) if selected else None,
+        "cleaner_detail": None if selected else select_cleaner(cleaner_rows, rows, cleaner_id),
+        "next_open": open_rows[0] if open_rows else None,
         "summary": summarize_day(rows),
         "step": current_step(rows),
         "demo_cleaner": next((c for c in cleaners if c.id == DEMO_CLEANER_ID and not c.is_sick), None),
+        "skill_labels": SKILL_LABELS,
         "scoring_rules": scoring_rules(),
-        "cleaner_rows": build_cleaner_rows(cleaners, shifts),
         "log": db.load_log(engine, LOG_ENTRIES_SHOWN),
     }
 

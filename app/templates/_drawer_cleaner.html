@@ -1,0 +1,51 @@
+{# Drawer for a cleaner: their day, and the "mark sick" action. #}
+{% set crow = cleaner_detail.cleaner_row %}
+{% set c = crow.cleaner %}
+<header class="drawer-head">
+  <div>
+    {% if c.is_sick %}<span class="badge badge-sick">Sairas</span>{% endif %}
+    <h2>{{ c.name }}</h2>
+    <p class="muted">
+      {{ c.area }}
+      {% if c.skills %} · osaa: {% for s in c.skills | sort %}{{ skill_labels[s] }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+    </p>
+  </div>
+  <a class="close" href="/" title="Sulje" aria-label="Sulje"
+     hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">×</a>
+</header>
+
+<section>
+  <h3 class="section-label">Viikkotunnit</h3>
+  <div class="hours">
+    <div class="hours-bar"><span style="width: {{ [100, (crow.week_hours / c.max_weekly_hours * 100) | round] | min }}%"></span></div>
+    <span class="hours-text">{{ '%g' % crow.week_hours }} / {{ '%g' % c.max_weekly_hours }} h</span>
+  </div>
+</section>
+
+<section>
+  <h3 class="section-label">Vuorot tänään</h3>
+  <ul class="option-list">
+    {% for row in cleaner_detail.shift_rows %}
+    <li>
+      <div>
+        <strong>{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}</strong>
+        <span>{{ row.site.name }}</span>
+      </div>
+      <span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span>
+    </li>
+    {% else %}
+    <li class="muted">Ei vuoroja tänään.</li>
+    {% endfor %}
+  </ul>
+</section>
+
+{% if not c.is_sick %}
+<section class="action-box">
+  <h3 class="section-label">Sairastuminen</h3>
+  <p class="muted small">Kun {{ c.name.split()[0] }} ilmoittaa sairastuneensa, hänen vuoronsa siirtyvät avoimiin vuoroihin
+    ja sovellus etsii niille sijaiset.</p>
+  <form method="post" action="/cleaners/{{ c.id }}/sick">
+    <button class="btn btn-danger btn-primary-wide" type="submit">Merkitse {{ c.name }} sairaaksi</button>
+  </form>
+</section>
+{% endif %}
