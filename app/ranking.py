@@ -7,14 +7,11 @@ Given one shift that needs a replacement, decide which cleaners are excluded
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from app import config
 from app.models import SKILL_LABELS, Cleaner, Shift, Site
 
-# Score weights. Kept as named constants so they are easy to explain and tune.
-POINTS_WORKED_AT_SITE = 3
-POINTS_HAS_SKILL = 3
-POINTS_SAME_AREA = 2
-POINTS_LOW_HOURS = 2      # weekly load after the shift is at most 50 % of max
-POINTS_MEDIUM_HOURS = 1   # weekly load after the shift is at most 80 % of max
+# One scoring rule's result: points and the reason shown in the UI.
+RuleResult = tuple[int, str | None]
 
 
 @dataclass
@@ -40,6 +37,8 @@ class RankingResult:
         return bool(self.candidates)
 
 
+# --- time and hours helpers ----------------------------------------------
+
 def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> bool:
     """True if two time ranges overlap. Touching ends (10:00 / 10:00) do not overlap."""
     return a_start < b_end and b_start < a_end
@@ -51,62 +50,93 @@ def weekly_hours(cleaner: Cleaner, shifts: list[Shift]) -> float:
     return cleaner.hours_before_today + today
 
 
+def hours_after_taking(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) -> float:
+    """Weekly hours if the cleaner also took this shift."""
+    others = [s for s in shifts if s.id != shift.id]
+    return weekly_hours(cleaner, others) + shift.hours
+
+
+def hours_text(hours: float, cleaner: Cleaner) -> str:
+    return f"{hours:g} / {cleaner.max_weekly_hours:g} h"
+
+
+# --- exclusion rules -----------------------------------------------------
+
+def find_overlapping_shift(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) -> Shift | None:
+    """Return another shift of the cleaner that overlaps this one, if any."""
+    for other in shifts:
+        if other.id == shift.id or other.cleaner_id != cleaner.id:
+            continue
+        if overlaps(shift.start, shift.end, other.start, other.end):
+            return other
+    return None
+
+
 def exclusion_reason(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) -> str | None:
     """Return why the cleaner cannot take the shift, or None if they can."""
     if cleaner.is_sick:
         return "sairaana"
     if cleaner.id == shift.cleaner_id:
         return "vuoron alkuperäinen tekijä"
-
-    others = [s for s in shifts if s.id != shift.id]
-    for other in others:
-        if other.cleaner_id == cleaner.id and overlaps(shift.start, shift.end, other.start, other.end):
-            return f"päällekkäinen vuoro {other.start:%H:%M}–{other.end:%H:%M}"
-
-    total = weekly_hours(cleaner, others) + shift.hours
+    busy = find_overlapping_shift(cleaner, shift, shifts)
+    if busy:
+        return f"päällekkäinen vuoro {busy.start:%H:%M}–{busy.end:%H:%M}"
+    total = hours_after_taking(cleaner, shift, shifts)
     if total > cleaner.max_weekly_hours:
-        return f"viikkotunnit ylittyisivät ({total:g} / {cleaner.max_weekly_hours:g} h)"
+        return f"viikkotunnit ylittyisivät ({hours_text(total, cleaner)})"
     return None
 
 
-def score_candidate(cleaner: Cleaner, shift: Shift, site: Site, shifts: list[Shift]) -> Candidate:
-    """Add up points for an eligible cleaner and collect the reasons."""
-    score = 0
-    reasons: list[str] = []
+# --- scoring rules (each returns points and a reason) ------------------------
 
+def site_history_points(cleaner: Cleaner, site: Site) -> RuleResult:
     if site.id in cleaner.past_site_ids:
-        score += POINTS_WORKED_AT_SITE
-        reasons.append(f"+{POINTS_WORKED_AT_SITE} on työskennellyt kohteessa aiemmin")
+        return config.POINTS_WORKED_AT_SITE, "on työskennellyt kohteessa aiemmin"
+    return 0, None
 
-    if site.required_skill:
-        label = SKILL_LABELS.get(site.required_skill, site.required_skill)
-        if site.required_skill in cleaner.skills:
-            score += POINTS_HAS_SKILL
-            reasons.append(f"+{POINTS_HAS_SKILL} osaa: {label}")
-        else:
-            reasons.append(f"+0 ei osaamista: {label}")
 
+def skill_points(cleaner: Cleaner, site: Site) -> RuleResult:
+    if not site.required_skill:
+        return 0, None
+    label = SKILL_LABELS.get(site.required_skill, site.required_skill)
+    if site.required_skill in cleaner.skills:
+        return config.POINTS_HAS_SKILL, f"osaa: {label}"
+    return 0, f"ei osaamista: {label}"
+
+
+def area_points(cleaner: Cleaner, site: Site) -> RuleResult:
     if cleaner.area == site.area:
-        score += POINTS_SAME_AREA
-        reasons.append(f"+{POINTS_SAME_AREA} asuu samalla alueella ({site.area})")
-
-    others = [s for s in shifts if s.id != shift.id]
-    after = weekly_hours(cleaner, others) + shift.hours
-    load = after / cleaner.max_weekly_hours
-    hours_text = f"{after:g} / {cleaner.max_weekly_hours:g} h viikolla"
-    if load <= 0.5:
-        score += POINTS_LOW_HOURS
-        reasons.append(f"+{POINTS_LOW_HOURS} vähän tunteja ({hours_text})")
-    elif load <= 0.8:
-        score += POINTS_MEDIUM_HOURS
-        reasons.append(f"+{POINTS_MEDIUM_HOURS} kohtuullisesti tunteja ({hours_text})")
-    else:
-        reasons.append(f"+0 paljon tunteja ({hours_text})")
-
-    return Candidate(cleaner=cleaner, score=score, reasons=reasons)
+        return config.POINTS_SAME_AREA, f"asuu samalla alueella ({site.area})"
+    return 0, None
 
 
-def rank_candidates(shift: Shift, site: Site, cleaners: list[Cleaner], shifts: list[Shift]) -> RankingResult:
+def hours_points(cleaner: Cleaner, hours_after: float) -> RuleResult:
+    load = hours_after / cleaner.max_weekly_hours
+    text = f"{hours_text(hours_after, cleaner)} viikolla"
+    if load <= config.LOW_LOAD_RATIO:
+        return config.POINTS_LOW_HOURS, f"vähän tunteja ({text})"
+    if load <= config.MEDIUM_LOAD_RATIO:
+        return config.POINTS_MEDIUM_HOURS, f"kohtuullisesti tunteja ({text})"
+    return 0, f"paljon tunteja ({text})"
+
+
+def score_candidate(cleaner: Cleaner, shift: Shift, site: Site, shifts: list[Shift]) -> Candidate:
+    """Sum the scoring rules for an eligible cleaner and collect the reasons."""
+    results = [
+        site_history_points(cleaner, site),
+        skill_points(cleaner, site),
+        area_points(cleaner, site),
+        hours_points(cleaner, hours_after_taking(cleaner, shift, shifts)),
+    ]
+    reasons = [f"+{points} {reason}" for points, reason in results if reason]
+    return Candidate(cleaner=cleaner, score=sum(p for p, _ in results), reasons=reasons)
+
+
+# --- main entry point ----------------------------------------------------
+
+def find_replacement_candidates(
+    shift: Shift, site: Site, cleaners: list[Cleaner], shifts: list[Shift]
+) -> RankingResult:
     """Split cleaners into excluded and ranked candidates (best first).
 
     Ties are broken by fewer weekly hours, then by name, so the order is stable.
@@ -119,6 +149,5 @@ def rank_candidates(shift: Shift, site: Site, cleaners: list[Cleaner], shifts: l
             excluded.append(Excluded(cleaner=cleaner, reason=reason))
         else:
             candidates.append(score_candidate(cleaner, shift, site, shifts))
-
     candidates.sort(key=lambda c: (-c.score, weekly_hours(c.cleaner, shifts), c.cleaner.name))
     return RankingResult(candidates=candidates, excluded=excluded)

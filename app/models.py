@@ -7,6 +7,8 @@ ranking module can be tested without any setup.
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from app.config import DEFAULT_MAX_WEEKLY_HOURS
+
 # Skill keys used in code, with the Finnish label shown in the UI.
 SKILL_LABELS = {
     "window": "ikkunanpesu",
@@ -26,7 +28,7 @@ class Cleaner:
     name: str
     area: str
     skills: set[str] = field(default_factory=set)
-    max_weekly_hours: float = 37.5
+    max_weekly_hours: float = DEFAULT_MAX_WEEKLY_HOURS
     # Hours already worked earlier this week (before today). Today's hours are
     # calculated from today's shifts, so there is nothing to keep in sync.
     hours_before_today: float = 0.0

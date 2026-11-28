@@ -8,6 +8,7 @@ Built so the demo shows every case when Matti is marked sick:
 
 from datetime import date, datetime, time
 
+from app.config import DEFAULT_MAX_WEEKLY_HOURS as FULL_TIME
 from app.models import Cleaner, Shift, Site
 
 H_CENTER = "Helsinki-keskusta"
@@ -19,15 +20,15 @@ VANTAA = "Vantaa"
 
 def make_cleaners() -> list[Cleaner]:
     return [
-        Cleaner(1, "Matti Virtanen", VANTAA, {"window"}, 37.5, 22, {11, 13}),
-        Cleaner(2, "Aino Korhonen", H_CENTER, {"window"}, 37.5, 20, {1, 13, 15}),
-        Cleaner(3, "Juha Mäkinen", ESPOO, set(), 37.5, 24, {7, 10}),
+        Cleaner(1, "Matti Virtanen", VANTAA, {"window"}, FULL_TIME, 22, {11, 13}),
+        Cleaner(2, "Aino Korhonen", H_CENTER, {"window"}, FULL_TIME, 20, {1, 13, 15}),
+        Cleaner(3, "Juha Mäkinen", ESPOO, set(), FULL_TIME, 24, {7, 10}),
         Cleaner(4, "Leena Nieminen", H_EAST, {"floor_care"}, 30, 18, {3, 4}),
-        Cleaner(5, "Mikko Hämäläinen", VANTAA, {"window", "floor_care"}, 37.5, 35, {11, 12, 13}),
+        Cleaner(5, "Mikko Hämäläinen", VANTAA, {"window", "floor_care"}, FULL_TIME, 35, {11, 12, 13}),
         Cleaner(6, "Sari Laine", H_CENTER, set(), 25, 12, {2, 15}),
-        Cleaner(7, "Pekka Heikkinen", ESPOO, {"window"}, 37.5, 25, {7, 8}),
+        Cleaner(7, "Pekka Heikkinen", ESPOO, {"window"}, FULL_TIME, 25, {7, 8}),
         Cleaner(8, "Hanna Koskinen", H_NORTH, set(), 20, 8, {5, 6, 13}),
-        Cleaner(9, "Ville Järvinen", H_EAST, {"floor_care"}, 37.5, 28, {3, 9}),
+        Cleaner(9, "Ville Järvinen", H_EAST, {"floor_care"}, FULL_TIME, 28, {3, 9}),
         Cleaner(10, "Elina Lehtonen", VANTAA, set(), 30, 26, {12, 14}),
     ]
 
