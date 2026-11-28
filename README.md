@@ -15,20 +15,27 @@ This demo helps the **supervisor**. Mark a cleaner as sick and the app:
 1. lists the shifts that lost their cleaner,
 2. suggests replacements for each shift, ranked, with the reason behind every point,
 3. explains why the other cleaners were excluded (sick, overlapping shift, weekly hours),
-4. flags a shift red when nobody can take it,
-5. reassigns the shift when the supervisor picks someone, and writes it to a log.
+4. reassigns the shift when the supervisor picks someone, and writes it to a log,
+5. when nobody can take a shift, flags it red and offers two ways out:
+   - **move it** to the nearest earlier or later time when someone is free, or
+   - **cancel it**,
+
+   each with a ready-made message to the client.
 
 ## Try it
 
 1. Open the demo link.
-2. In **Siivoojat**, click **Merkitse sairaaksi** next to **Matti Virtanen**.
+2. Click **Merkitse Matti sairaaksi** in the blue hint box (or use **Merkitse sairaaksi** in the
+   **Siivoojat** list). The step bar shows where you are.
 3. Under **Sijaista tarvitaan** you see Matti's two shifts:
-   - **Tikkurilan logistiikkakeskus 06:00–10:00** is red. Everyone is busy or would go over
-     their weekly hours. Open **Pois suljetut** to see each reason.
    - **Aviapoliksen hotelli 15:00–18:00** has ranked candidates. Aino is the best match
      (has worked there before, knows window cleaning). Mikko and Elina are excluded because
-     they would exceed their weekly hours.
-4. Click **Valitse** next to Aino. The shift moves to her and the log shows the change.
+     they would exceed their weekly hours. Click **Valitse** next to Aino.
+   - **Tikkurilan logistiikkakeskus 06:00–10:00** is red: everyone is busy or would go over their
+     weekly hours (open **Pois suljetut** to see why). The app suggests other times instead:
+     Pekka at 08:00, Ville at 08:30, Aino at 09:00. Open **Viesti asiakkaalle** to see the
+     message for the client, then click **Siirrä ja valitse**, or cancel the shift instead.
+4. The log on the right records every change. **Miten sijaiset valitaan?** explains the scoring.
 5. Click **Nollaa demo** to start over.
 
 ## Run locally
@@ -65,6 +72,7 @@ app/
   services.py   use cases: load data, call the pure logic, save the result
   ranking.py    pure: who is excluded, scores and reasons
   workflow.py   pure: which shifts a sickness affects, new statuses, log texts
+  escalation.py pure: other times when someone is free, client message drafts
   schedule.py   pure: rows and totals for the today view
   db.py         SQLAlchemy Core tables and queries
   models.py     plain dataclasses shared by all layers
@@ -101,6 +109,12 @@ so the supervisor can see *why* someone is suggested, not just a number.
   is saved fully or not at all.
 - **Statuses are rechecked after every change.** Giving a shift to Aino can leave another open shift
   with no candidates, so all open shifts are re-ranked after each sickness and reassignment.
+- **When nobody is free, move the shift or cancel it.** A flag alone leaves the supervisor stuck.
+  The app tries the same shift at every 30-minute step between 05:00 and 22:00, runs the normal
+  ranking for each, and shows the 3 nearest times, each with a different cleaner. Brute force is
+  fine here: about 35 rankings, which is instant, and easy to verify. Moving or cancelling usually
+  needs the client's OK, so each option comes with a message draft. The app does not send it
+  (the brief rules out real systems), so the supervisor copies it.
 - **Server-rendered HTML with HTMX.** No frontend build and no separate API. HTMX is used for one thing:
   each open shift loads its candidate list into the page. Everything else is plain forms with a redirect
   after each POST.
@@ -120,23 +134,29 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-62 tests:
+93 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
   plus the two demo scenarios from the seed data.
 - `test_workflow.py`: affected shifts, "no candidates" status, rechecking other open shifts after
-  a change, server-side eligibility check, log texts.
+  a change, server-side eligibility check for reassigning and moving, cancelling, log texts.
+- `test_escalation.py`: time suggestions (nearest first, inside the working day, one per cleaner,
+  none when nobody is ever free) and client messages.
 - `test_schedule.py`, `test_db.py`: view rows and totals, seeding, saving and loading data.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) and error
-  cases (unknown ids, invalid input, assigning an excluded cleaner) on a temporary database.
+  cases (unknown ids, invalid input, bad time, assigning an excluded cleaner) on a temporary database.
 
 I also ran the Docker image and clicked through the demo flow by hand.
 
 ## Unfinished / known limitations
 
 - **No login.** Anyone with the link can use it. A real version needs supervisor accounts.
-- **No notifications.** The chosen replacement is not told by SMS or app message.
+- **No notifications.** The chosen replacement is not told by SMS or app message, and client messages
+  are drafts to copy, not sent.
+- **No partner companies.** Offering a shift to a subcontractor would be the next escalation step.
+- **Time suggestions ignore the clock.** They can suggest a time that has already passed today, and
+  they assume the client accepts any time between 05:00 and 22:00.
 - **Simple scoring.** Fixed weights, chosen by hand. A real version would tune them with supervisors.
 - **No real travel times.** "Same area" is a simple match on area name, not distance or public transport.
 - **Late check-in not done.** The optional "not checked in 15 min after start" flag is not built.
