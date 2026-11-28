@@ -12,9 +12,15 @@
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   <script>
     // Copy the message textarea next to the button, then confirm on the button.
+    function draftText(el) {
+      return el.closest(".message").querySelector("textarea").value;
+    }
     function copyMessage(button) {
-      const text = button.parentElement.querySelector("textarea").value;
-      navigator.clipboard.writeText(text).then(() => { button.textContent = "Kopioitu ✓"; });
+      navigator.clipboard.writeText(draftText(button)).then(() => { button.textContent = "Kopioitu ✓"; });
+    }
+    // The supervisor may have edited the text: put the current text into the sms:/mailto: link.
+    function useEditedText(link) {
+      link.href = link.href.replace(/body=.*$/, "body=" + encodeURIComponent(draftText(link)));
     }
   </script>
 </head>

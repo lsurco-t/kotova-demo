@@ -1,13 +1,15 @@
 """What to do when nobody can take a shift. Pure functions, no DB or HTTP.
 
 1. Suggest moving the shift to an earlier or later time when someone is free.
-2. Draft a message to the client about the new time or the cancellation.
+2. Draft a message to the client about the new time or the cancellation
+   (email), and the offer to the replacement (SMS).
 """
 
 from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
 
 from app import config
+from app.contact import MessageDraft, email_draft, sms_draft
 from app.models import Cleaner, Shift, Site
 from app.ranking import Candidate, find_replacement_candidates
 
@@ -90,6 +92,14 @@ def cancellation_message(shift: Shift, site: Site) -> str:
     )
 
 
+def reschedule_subject(site: Site) -> str:
+    return f"Siivouksen ajan muutos tänään: {site.name}"
+
+
+def cancellation_subject(site: Site) -> str:
+    return f"Tämän päivän siivous peruttu: {site.name}"
+
+
 def cleaner_offer_message(shift: Shift, site: Site, cleaner_name: str) -> str:
     """Offer to the replacement, e.g. as a text message."""
     first_name = cleaner_name.split()[0]
@@ -98,3 +108,18 @@ def cleaner_offer_message(shift: Shift, site: Site, cleaner_name: str) -> str:
         f"klo {time_range(shift.start, shift.end)}? Vuoron tekijä on sairastunut.\n\n"
         f"Vastaathan mahdollisimman pian. Kiitos!"
     )
+
+
+# --- drafts with an sms:/mailto: link (see contact.py) ---
+
+def cleaner_offer_draft(shift: Shift, site: Site, cleaner_name: str) -> MessageDraft:
+    return sms_draft(cleaner_name, cleaner_offer_message(shift, site, cleaner_name))
+
+
+def reschedule_draft(original: Shift, site: Site, new_start: datetime, new_end: datetime) -> MessageDraft:
+    text = reschedule_message(original, site, new_start, new_end)
+    return email_draft(site.contact_email, reschedule_subject(site), text)
+
+
+def cancellation_draft(shift: Shift, site: Site) -> MessageDraft:
+    return email_draft(site.contact_email, cancellation_subject(site), cancellation_message(shift, site))

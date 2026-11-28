@@ -37,23 +37,28 @@ def make_cleaners() -> list[Cleaner]:
     ]
 
 
+def mail(name: str) -> str:
+    """Fake client address. example.com is reserved, so a sent draft never reaches anyone."""
+    return f"{name}@example.com"
+
+
 def make_sites() -> list[Site]:
     return [
-        Site(1, "Kampin toimistotalo", "Helsinki", H_CENTER, "window"),
-        Site(2, "Kallion päiväkoti", "Helsinki", H_CENTER),
-        Site(3, "Itäkeskuksen liiketila", "Helsinki", H_EAST, "floor_care"),
-        Site(4, "Herttoniemen varasto", "Helsinki", H_EAST),
-        Site(5, "Oulunkylän koulu", "Helsinki", H_NORTH),
-        Site(6, "Malmin terveysasema", "Helsinki", H_NORTH),
-        Site(7, "Tapiolan toimisto", "Espoo", ESPOO, "window"),
-        Site(8, "Leppävaaran kuntosali", "Espoo", ESPOO),
-        Site(9, "Otaniemen laboratorio", "Espoo", ESPOO, "floor_care"),
-        Site(10, "Matinkylän kirjasto", "Espoo", ESPOO),
-        Site(11, "Tikkurilan logistiikkakeskus", "Vantaa", VANTAA),
-        Site(12, "Myyrmäen kauppa", "Vantaa", VANTAA),
-        Site(13, "Aviapoliksen hotelli", "Vantaa", VANTAA, "window"),
-        Site(14, "Korson päiväkoti", "Vantaa", VANTAA),
-        Site(15, "Punavuoren ravintola", "Helsinki", H_CENTER),
+        Site(1, "Kampin toimistotalo", "Helsinki", H_CENTER, "window", contact_email=mail("kamppi")),
+        Site(2, "Kallion päiväkoti", "Helsinki", H_CENTER, contact_email=mail("kallio.paivakoti")),
+        Site(3, "Itäkeskuksen liiketila", "Helsinki", H_EAST, "floor_care", contact_email=mail("itakeskus")),
+        Site(4, "Herttoniemen varasto", "Helsinki", H_EAST, contact_email=mail("herttoniemi")),
+        Site(5, "Oulunkylän koulu", "Helsinki", H_NORTH, contact_email=mail("oulunkyla.koulu")),
+        Site(6, "Malmin terveysasema", "Helsinki", H_NORTH, contact_email=mail("malmi.terveysasema")),
+        Site(7, "Tapiolan toimisto", "Espoo", ESPOO, "window", contact_email=mail("tapiola")),
+        Site(8, "Leppävaaran kuntosali", "Espoo", ESPOO, contact_email=mail("leppavaara.kuntosali")),
+        Site(9, "Otaniemen laboratorio", "Espoo", ESPOO, "floor_care", contact_email=mail("otaniemi.labra")),
+        Site(10, "Matinkylän kirjasto", "Espoo", ESPOO, contact_email=mail("matinkyla.kirjasto")),
+        Site(11, "Tikkurilan logistiikkakeskus", "Vantaa", VANTAA, contact_email=mail("tikkurila.logist")),
+        Site(12, "Myyrmäen kauppa", "Vantaa", VANTAA, contact_email=mail("myyrmaki.kauppa")),
+        Site(13, "Aviapoliksen hotelli", "Vantaa", VANTAA, "window", contact_email=mail("aviapolis.hotelli")),
+        Site(14, "Korson päiväkoti", "Vantaa", VANTAA, contact_email=mail("korso.paivakoti")),
+        Site(15, "Punavuoren ravintola", "Helsinki", H_CENTER, contact_email=mail("punavuori.ravintola")),
     ]
 
 

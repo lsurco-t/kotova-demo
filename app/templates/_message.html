@@ -1,0 +1,12 @@
+{# A message draft: text to edit, a button that opens the SMS/email app with it filled in, and copy. #}
+{% macro message_box(draft, open=false, rows=6) -%}
+<details class="message"{% if open %} open{% endif %}>
+  <summary>{{ draft.label }}</summary>
+  <textarea rows="{{ rows }}">{{ draft.text }}</textarea>
+  <div class="message-actions">
+    <a class="btn btn-small message-link message-link-{{ draft.channel }}" href="{{ draft.link }}"
+       onclick="useEditedText(this)">{{ draft.link_label }}</a>
+    <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
+  </div>
+</details>
+{%- endmacro %}

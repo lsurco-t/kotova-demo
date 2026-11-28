@@ -17,6 +17,12 @@ def test_loaded_cleaner_matches_seed(database_url: str):
     assert loaded[1] == seed.make_cleaners()[0]  # sets and floats survive the round trip
 
 
+def test_loaded_sites_match_seed_including_contact_email(database_url: str):
+    engine = db.make_engine(database_url)
+    db.init_db(engine)
+    assert db.load_sites(engine) == seed.make_sites()
+
+
 def test_load_shifts_for_day_returns_only_that_day(database_url: str):
     engine = db.make_engine(database_url)
     db.init_db(engine)

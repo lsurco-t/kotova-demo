@@ -57,6 +57,7 @@ sites_table = Table(
     Column("city", String, nullable=False),
     Column("area", String, nullable=False),
     Column("required_skill", String, nullable=True),
+    Column("contact_email", String, nullable=False, default=""),
 )
 
 shifts_table = Table(
@@ -175,11 +176,17 @@ def row_to_cleaner(r) -> Cleaner:
 
 
 def site_to_row(s: Site) -> dict:
-    return {"id": s.id, "name": s.name, "city": s.city, "area": s.area, "required_skill": s.required_skill}
+    return {
+        "id": s.id, "name": s.name, "city": s.city, "area": s.area, "required_skill": s.required_skill,
+        "contact_email": s.contact_email,
+    }
 
 
 def row_to_site(r) -> Site:
-    return Site(id=r.id, name=r.name, city=r.city, area=r.area, required_skill=r.required_skill)
+    return Site(
+        id=r.id, name=r.name, city=r.city, area=r.area, required_skill=r.required_skill,
+        contact_email=r.contact_email,
+    )
 
 
 def shift_to_row(s: Shift) -> dict:

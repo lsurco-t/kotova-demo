@@ -11,13 +11,7 @@
 </div>
 {%- endmacro %}
 
-{% macro message_box(text, label="Viesti asiakkaalle") -%}
-<details class="message">
-  <summary>{{ label }}</summary>
-  <textarea rows="6">{{ text }}</textarea>
-  <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
-</details>
-{%- endmacro %}
+{% from "_message.html" import message_box %}
 
 <header class="drawer-head">
   <div>
@@ -114,7 +108,7 @@
         <div>
           <strong>Peru vuoro</strong>
           <span class="muted">{% if not shift_detail.suggestions %}Kukaan ei vapaudu tänään vuoron mittaiseksi ajaksi.{% endif %}</span>
-          {{ message_box(shift_detail.cancellation_message) }}
+          {{ message_box(shift_detail.cancellation) }}
         </div>
         <form method="post" action="/shifts/{{ shift.id }}/cancel"
               onsubmit="return confirm('Perutaanko vuoro? Merkitse vasta kun viesti on lähetetty asiakkaalle.')">
@@ -142,6 +136,6 @@
       {% for text, points in scoring_rules %}<tr><td>{{ text }}</td><td class="num">+{{ points }}</td></tr>{% endfor %}
     </table>
     <p class="muted">Tasapisteissä etusijalla on se, jolla on vähemmän tunteja. Jos kukaan ei voi ottaa vuoroa,
-      sovellus ehdottaa lähimpiä aikoja, joihin joku vapautuu. Viestejä ei lähetetä: kopioi ja lähetä itse.</p>
+      sovellus ehdottaa lähimpiä aikoja, joihin joku vapautuu. Demo ei lähetä viestejä itse: avaa viesti omassa sovelluksessa tai kopioi se.</p>
   </details>
 </footer>

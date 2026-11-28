@@ -72,6 +72,7 @@ class Site:
     city: str
     area: str
     required_skill: str | None = None
+    contact_email: str = ""  # the client's contact, for the message drafts
 
 
 @dataclass

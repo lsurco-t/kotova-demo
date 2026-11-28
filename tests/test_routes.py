@@ -107,6 +107,7 @@ def test_offering_a_shift_waits_for_the_cleaner(client):
     page = client.get(response.headers["location"]).text
     assert "Odottaa siivoojaa" in page
     assert "voisitko ottaa tänään vuoron: Aviapoliksen hotelli" in page  # message to Aino
+    assert "Tekstiviesti: Aino Korhonen" in page and 'href="sms:?&amp;body=Hei%20Aino' in page
     assert "Aviapoliksen hotelli 15:00–18:00: tarjottu – Aino Korhonen." in page
 
 
@@ -162,6 +163,7 @@ def test_no_candidates_detail_offers_other_times_messages_and_reasons(client):
     assert "Suositeltu: siirrä vuoro" in page and "klo 08:00–12:00" in page
     assert "Tarjoa siirto: Pekka Heikkinen" in page
     assert "joudumme valitettavasti perumaan" in page
+    assert "Sähköposti asiakkaalle: tikkurila.logist@example.com" in page
     assert "Pois suljetut (10)" in page
 
 
@@ -177,6 +179,7 @@ def test_moved_shift_waits_for_the_client_after_the_cleaner_says_yes(client):
     drawer = client.get(f"/?shift={MORNING}").text
     assert "Odottaa asiakasta" in drawer
     assert "Ehdotamme uudeksi ajaksi klo 08:00–12:00" in drawer  # message to the client
+    assert 'href="mailto:tikkurila.logist@example.com?subject=' in drawer
 
 
 def test_client_accepts_moved_shift(client):

@@ -2,6 +2,7 @@
 {% set row = shift_detail.row %}
 {% set shift = row.shift %}
 {% set waiting_for_client = shift.status == "client_pending" %}
+{% from "_message.html" import message_box %}
 
 <header class="drawer-head">
   <div>
@@ -28,12 +29,8 @@
 
 {% if not waiting_for_client %}
 <section class="recommended">
-  <h3 class="section-label">1. Lähetä tarjous siivoojalle</h3>
-  <details class="message" open>
-    <summary>Viesti: {{ row.cleaner.name }}</summary>
-    <textarea rows="6">{{ shift_detail.cleaner_message }}</textarea>
-    <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
-  </details>
+  <h3 class="section-label">1. Lähetä tarjous siivoojalle tekstiviestinä</h3>
+  {{ message_box(shift_detail.cleaner_draft, open=true) }}
 </section>
 
 <section>
@@ -54,12 +51,8 @@
 
 {% else %}
 <section class="recommended">
-  <h3 class="section-label">1. Lähetä uusi aika asiakkaalle</h3>
-  <details class="message" open>
-    <summary>Viesti asiakkaalle</summary>
-    <textarea rows="7">{{ shift_detail.client_message }}</textarea>
-    <button class="btn btn-small" type="button" onclick="copyMessage(this)">Kopioi viesti</button>
-  </details>
+  <h3 class="section-label">1. Lähetä uusi aika asiakkaalle sähköpostilla</h3>
+  {{ message_box(shift_detail.client_draft, open=true, rows=7) }}
 </section>
 
 <section>
@@ -94,6 +87,7 @@
 {% endif %}
 
 <footer class="drawer-foot">
-  <p class="muted">Demo ei lähetä viestejä: kopioi viesti ja lähetä se itse, ja kirjaa vastaus tähän.
+  <p class="muted">Demo ei lähetä viestejä itse: avaa viesti puhelimen tai sähköpostin sovelluksessa
+    (tai kopioi se), lähetä, ja kirjaa vastaus tähän.
     Siivoojan aika on varattu tälle vuorolle, kunnes vastaus on kirjattu.</p>
 </footer>

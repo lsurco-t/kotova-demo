@@ -13,11 +13,12 @@ from sqlalchemy import Engine
 from app import db
 from app.clock import local_now, local_today
 from app.config import LOG_ENTRIES_SHOWN
+from app.contact import MessageDraft
 from app.escalation import (
     TimeSuggestion,
-    cancellation_message,
-    cleaner_offer_message,
-    reschedule_message,
+    cancellation_draft,
+    cleaner_offer_draft,
+    reschedule_draft,
     suggest_time_slots,
     time_range,
 )
@@ -66,7 +67,7 @@ class ShiftDetail:
     row: ShiftRow
     result: RankingResult
     suggestions: list[TimeSuggestion]  # only filled when nobody can take the shift as is
-    cancellation_message: str
+    cancellation: MessageDraft         # email to the client if the shift is cancelled
 
 
 @dataclass
@@ -77,8 +78,8 @@ class PendingDetail:
     row: ShiftRow
     original_cleaner_name: str
     original_time: str
-    cleaner_message: str
-    client_message: str  # only used while waiting for the client
+    cleaner_draft: MessageDraft  # SMS offer to the replacement
+    client_draft: MessageDraft   # email about the new time, used while waiting for the client
 
 
 # --- loading helpers -----------------------------------------------------
@@ -151,7 +152,7 @@ def shift_detail(
     shift, site = row.shift, row.site
     result = find_replacement_candidates(shift, site, cleaners, day_shifts)
     suggestions = [] if result.has_candidates else suggest_time_slots(shift, site, cleaners, day_shifts)
-    return ShiftDetail(row, result, suggestions, cancellation_message(shift, site))
+    return ShiftDetail(row, result, suggestions, cancellation_draft(shift, site))
 
 
 def pending_detail(row: ShiftRow, cleaners: list[Cleaner]) -> PendingDetail:
@@ -162,8 +163,8 @@ def pending_detail(row: ShiftRow, cleaners: list[Cleaner]) -> PendingDetail:
         row=row,
         original_cleaner_name=name_of(cleaners, shift.original_cleaner_id),
         original_time=time_range(original_start, original_end),
-        cleaner_message=cleaner_offer_message(shift, site, row.cleaner.name if row.cleaner else ""),
-        client_message=reschedule_message(original, site, shift.start, shift.end),
+        cleaner_draft=cleaner_offer_draft(shift, site, row.cleaner.name if row.cleaner else ""),
+        client_draft=reschedule_draft(original, site, shift.start, shift.end),
     )
 
 
