@@ -192,6 +192,7 @@ a.bar:hover { filter: brightness(1.1); }
 }
 .option-list li > div { flex: 1; min-width: 0; }
 .option-list li form { margin: 0; }
+.option-list li:last-child { border-bottom: 0; }
 .option-list strong { color: var(--navy); font-weight: 500; margin-right: 0.35rem; }
 
 .tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
@@ -213,7 +214,10 @@ a.bar:hover { filter: brightness(1.1); }
 .hours-bar span { display: block; height: 100%; background: var(--blue); }
 .hours-text { font-size: 0.85rem; color: var(--muted); }
 
-.drawer-foot { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 1.5rem; font-size: 0.85rem; }
+.drawer-foot {
+  display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.75rem; padding-top: 0.75rem;
+  border-top: 1px solid var(--line); font-size: 0.85rem;
+}
 .more summary { cursor: pointer; color: var(--blue); }
 .more ul { margin: 0.4rem 0; padding-left: 1.2rem; color: var(--muted); }
 .more p { margin: 0.4rem 0; }
