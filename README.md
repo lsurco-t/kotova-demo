@@ -42,11 +42,13 @@ open ──offer──► waiting for cleaner ──yes──► confirmed
    - **Aviapoliksen hotelli 15:00–18:00**: Aino is recommended (has worked there, knows window
      cleaning). Hover a tag for the full reason; **Pois suljetut** shows that Mikko and Elina would
      exceed their weekly hours. Click **Tarjoa vuoro: Aino Korhonen**. The bar moves to Aino's row as a
-     dashed "waiting" bar and the drawer shows a message to send her. Click **Aino hyväksyi**, or try
+     dashed "waiting" bar and the drawer shows an SMS to send her (on a phone, **Avaa tekstiviesti** opens
+     the SMS app with the text filled in). Click **Aino hyväksyi**, or try
      **Aino kieltäytyi**: the shift reopens and Aino is no longer suggested for it.
    - **Tikkurilan logistiikkakeskus 06:00–10:00**: nobody can take it at 06:00. The recommended fix is to
      move it to 08:00 for Pekka. Click **Tarjoa siirto: Pekka Heikkinen**, then **Pekka hyväksyi**. Now the
-     client must agree: the drawer shows the message for the client and three answers (accept, keep the
+     client must agree: the drawer shows an email for the client (**Avaa sähköposti** opens your mail app;
+     the address is a fake `example.com` one) and three answers (accept, keep the
      original time, cancel the service).
 4. When every shift is confirmed or cancelled, the guide shows step 3. Click any cleaner's name to see
    their day or mark them sick. **Nollaa demo** in the top bar starts over.
@@ -92,7 +94,8 @@ app/
   services.py   use cases: load data, call the pure logic, save the result
   ranking.py    pure: who is excluded, scores and reasons
   workflow.py   pure: which shifts a sickness affects, new statuses, log texts
-  escalation.py pure: other times when someone is free, client message drafts
+  escalation.py pure: other times when someone is free, message drafts
+  contact.py    pure: sms: and mailto: links that open a draft in the phone's own app
   schedule.py   pure: rows and totals for the today view
   timeline.py   pure: bar positions (% of the day) and stacking for the timeline
   db.py         SQLAlchemy Core tables and queries
@@ -146,8 +149,17 @@ so the supervisor can see *why* someone is suggested, not just a number.
 - **Nothing is confirmed until the people affected say yes.** Picking a replacement only *offers* the
   shift; their time is reserved meanwhile, so nobody double-books them. A "no" puts the shift back to
   open at its original time, and a cleaner who declined is not suggested again. Each answer is a pure
-  `plan_*` function in `workflow.py` with its own test. The app does not send messages itself: the
-  supervisor copies the ready text and records the answer, which keeps the demo free of real systems.
+  `plan_*` function in `workflow.py` with its own test.
+- **Messages go from the supervisor's own phone, not from the server.** Offers to cleaners are SMS
+  (that is how shift changes usually go), messages to clients are email. Each draft has a button
+  that opens the phone's SMS app or the mail app with the text filled in (`sms:` / `mailto:` links),
+  plus copy. No SMS service, API key or cost, nothing a public demo link could be abused to send, and
+  the cleaner gets the message from a number they know. The supervisor records the answer with one
+  click. Plugging in an SMS or email API later would only change `contact.py`.
+- **Works on a phone.** A supervisor handling a sick call at 6 am is often on their phone. On narrow
+  screens the names stay pinned while the day scrolls sideways, the timeline opens at the first shift
+  that needs action, the drawer fills the screen and buttons are at least ~40 px high. Same HTML,
+  only CSS media queries.
 - **Server-rendered HTML with HTMX instead of a single-page app.** One deployable, no frontend build,
   and all logic stays in Python where it is tested. HTMX makes timeline links open and close the drawer
   without reloading the page. Actions (choose, move, cancel, mark sick) are plain forms with a
@@ -170,7 +182,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-132 tests:
+139 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
@@ -180,6 +192,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
   (yes, no, original time, cancel), cancelling, log texts.
 - `test_escalation.py`: time suggestions (nearest first, inside the working day, one per cleaner,
   none when nobody is ever free) and client messages.
+- `test_contact.py`: `sms:` and `mailto:` links (encoding, no phone number, edited text replaces the body).
 - `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts).
 - `test_schedule.py`, `test_db.py`: view rows and totals, seeding, saving and loading data.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) and error
@@ -188,13 +201,15 @@ so the supervisor can see *why* someone is suggested, not just a number.
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs ruff, pytest and a Docker
 build on every push and pull request.
 
-I also ran the Docker image and clicked through the demo flow by hand.
+I also ran the Docker image and clicked through the demo flow by hand, and ran the whole flow in a
+headless browser (Playwright, not part of CI) at phone, tablet and desktop sizes.
 
 ## Unfinished / known limitations
 
 - **No login.** Anyone with the link can use it. A real version needs supervisor accounts.
-- **No real messages.** Offers to cleaners and messages to clients are drafts to copy, and the supervisor
-  records the answers by hand. A real version would send them by SMS or email and read the replies.
+- **No automatic messages.** The supervisor sends each draft from their own phone or mailbox and
+  records the answer by hand. The fake people have no phone numbers, so the SMS app opens without a
+  recipient. A real version could send through an SMS/email API and read the replies.
 - **No database migrations.** If the tables do not match the code (after a schema change), the demo data
   is rebuilt from scratch on startup. A real system would use a migration tool such as Alembic.
 - **No partner companies.** Offering a shift to a subcontractor would be the next escalation step.
@@ -204,6 +219,7 @@ I also ran the Docker image and clicked through the demo flow by hand.
 - **No real travel times.** "Same area" is a simple match on area name, not distance or public transport.
 - **Late check-in not done.** The optional "not checked in 15 min after start" flag is not built.
 - **One day only.** The view shows today; sickness cannot be undone except by resetting the demo.
-- **Small screens.** The timeline scrolls sideways on a phone; a phone-first list view would be next.
+- **Small screens.** On a phone the timeline still scrolls sideways (with names pinned). With many
+  cleaners, a phone-first list of open shifts would be the next step.
 - **No protection against two supervisors at once.** Two people picking a replacement at the same
   moment are not handled.
