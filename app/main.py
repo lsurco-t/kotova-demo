@@ -1,5 +1,6 @@
 """FastAPI routes only: read input, call a service function, return a response."""
 
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -15,6 +16,7 @@ from app.services import ActionError
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+logger = logging.getLogger("uvicorn.error")  # uvicorn's logger, so the line shows in the server log
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
@@ -23,6 +25,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        logger.info("Database: %s", db.describe_database(engine))
         db.init_db(engine)
         yield
 

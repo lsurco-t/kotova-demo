@@ -38,3 +38,12 @@ def test_postgresql_url_also_uses_psycopg_driver():
 
 def test_sqlite_url_is_unchanged():
     assert db.sqlalchemy_url("sqlite:///kotova.db") == "sqlite:///kotova.db"
+
+
+def test_database_description_hides_the_password():
+    engine = db.make_engine("postgres://avnadmin:secret@pg-demo.aivencloud.com:12345/defaultdb")
+    assert db.describe_database(engine) == "postgresql at pg-demo.aivencloud.com"
+
+
+def test_database_description_for_sqlite_file():
+    assert db.describe_database(db.make_engine("sqlite:///kotova.db")) == "sqlite file kotova.db"

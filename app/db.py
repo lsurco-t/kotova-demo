@@ -101,6 +101,14 @@ def make_engine(url: str) -> Engine:
     return create_engine(sqlalchemy_url(url), pool_pre_ping=True)
 
 
+def describe_database(engine: Engine) -> str:
+    """Which database is in use, for the startup log. Never includes the password."""
+    url = engine.url
+    if url.host:
+        return f"{url.get_backend_name()} at {url.host}"
+    return f"{url.get_backend_name()} file {url.database}"
+
+
 def init_db(engine: Engine) -> None:
     """Create tables and load the fake data if the database is empty."""
     metadata.create_all(engine)
