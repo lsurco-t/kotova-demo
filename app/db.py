@@ -85,8 +85,20 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
 
 
+def sqlalchemy_url(url: str) -> str:
+    """Point PostgreSQL URLs at the psycopg 3 driver.
+
+    Aiven gives 'postgres://...'; SQLAlchemy needs 'postgresql+psycopg://...'.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url.removeprefix(prefix)
+    return url
+
+
 def make_engine(url: str) -> Engine:
-    return create_engine(url)
+    # pre_ping replaces connections the cloud database closed while idle.
+    return create_engine(sqlalchemy_url(url), pool_pre_ping=True)
 
 
 def init_db(engine: Engine) -> None:

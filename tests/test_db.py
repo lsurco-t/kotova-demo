@@ -23,3 +23,18 @@ def test_load_shifts_for_day_returns_only_that_day(database_url: str):
     today = local_today()
     assert len(db.load_shifts_for_day(engine, today)) == len(seed.make_shifts(today))
     assert db.load_shifts_for_day(engine, today.replace(year=today.year - 1)) == []
+
+
+def test_aiven_postgres_url_uses_psycopg_driver():
+    url = "postgres://avnadmin:secret@host.aivencloud.com:12345/defaultdb?sslmode=require"
+    assert db.sqlalchemy_url(url) == (
+        "postgresql+psycopg://avnadmin:secret@host.aivencloud.com:12345/defaultdb?sslmode=require"
+    )
+
+
+def test_postgresql_url_also_uses_psycopg_driver():
+    assert db.sqlalchemy_url("postgresql://u:p@h/d").startswith("postgresql+psycopg://")
+
+
+def test_sqlite_url_is_unchanged():
+    assert db.sqlalchemy_url("sqlite:///kotova.db") == "sqlite:///kotova.db"
