@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Virhe{% endblock %}
+{% block content %}
+<section class="card error-card">
+  <h1>Toimintoa ei voitu tehdä</h1>
+  <p>{{ message }}</p>
+  <a class="btn" href="/">Takaisin etusivulle</a>
+</section>
+{% endblock %}

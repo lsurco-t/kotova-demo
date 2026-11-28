@@ -19,3 +19,6 @@ LATE_CHECKIN_MINUTES = 15
 
 # Shift times are Finnish local time.
 TIMEZONE = "Europe/Helsinki"
+
+# How many log entries the front page shows.
+LOG_ENTRIES_SHOWN = 20

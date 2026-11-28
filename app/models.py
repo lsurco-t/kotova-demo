@@ -66,3 +66,10 @@ class Shift:
     @property
     def hours(self) -> float:
         return (self.end - self.start).total_seconds() / 3600
+
+
+@dataclass
+class LogEntry:
+    id: int
+    created_at: datetime
+    message: str

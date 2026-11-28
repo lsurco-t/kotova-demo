@@ -95,3 +95,61 @@ h2 { font-size: 1.25rem; font-weight: 800; margin-bottom: 1rem; }
   .shifts tr { display: block; border-bottom: 1px solid var(--line); padding: 0.5rem 0; }
   .shifts td { display: block; border: 0; padding: 0.15rem 0.5rem; }
 }
+
+/* Buttons (Kotova-style: solid, slightly rounded) */
+.btn {
+  display: inline-block; border: 0; cursor: pointer; text-decoration: none;
+  background: var(--blue); color: var(--white); font: 500 0.9rem "Roboto", sans-serif;
+  padding: 0.55rem 1.1rem; border-radius: 4px;
+}
+.btn:hover { background: var(--navy); }
+.btn-small { white-space: nowrap; font-size: 0.8rem; padding: 0.35rem 0.7rem; background: var(--white); color: var(--blue); border: 1px solid var(--blue); }
+.btn-small:hover { background: var(--blue); color: var(--white); }
+.btn-ghost { background: transparent; color: var(--blue); border: 1px solid var(--line); }
+.btn-ghost:hover { background: var(--white); border-color: var(--blue); }
+
+.hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; }
+
+/* Two columns: shifts + side panel */
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 1.5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+/* Cleaners list */
+.cleaners, .log { list-style: none; margin: 0; padding: 0; }
+.cleaners li {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+  padding: 0.55rem 0; border-bottom: 1px solid var(--line);
+}
+.cleaners strong { display: block; color: var(--navy); }
+.badge-sick { background: var(--red-bg); color: var(--red); }
+
+/* Log */
+.log li { padding: 0.45rem 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.log .time { color: var(--muted); margin-right: 0.4rem; }
+
+/* Replacement section */
+.card-alert { border-color: var(--amber); }
+.replacement { border-top: 1px solid var(--line); padding: 1rem 0; }
+.replacement:first-of-type { border-top: 0; padding-top: 0; }
+.replacement-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 0.75rem; }
+.replacement-head strong { display: block; color: var(--navy); font-size: 1.05rem; }
+
+.candidates { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.candidate { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem 1rem; }
+.candidate-best { border-color: var(--green); background: var(--green-bg); }
+.candidate-main { display: flex; justify-content: space-between; gap: 1rem; }
+.candidate-side { display: flex; align-items: center; gap: 0.75rem; }
+.score { font: 800 1.3rem "Nunito Sans", sans-serif; color: var(--navy); white-space: nowrap; }
+.reasons { margin: 0.3rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: 0.85rem; }
+.badge-best { background: var(--green); color: var(--white); margin-left: 0.4rem; }
+
+.no-candidates {
+  background: var(--red); color: var(--white); padding: 0.75rem 1rem;
+  border-radius: var(--radius); font-weight: 500; margin: 0;
+}
+.excluded { margin-top: 0.75rem; font-size: 0.85rem; color: var(--muted); }
+.excluded summary { cursor: pointer; color: var(--blue); }
+.excluded ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+
+.error-card { margin-top: 2rem; }
+.error-card h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }

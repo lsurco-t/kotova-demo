@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from app.models import NEEDS_REPLACEMENT, NO_CANDIDATES, STATUS_LABELS, Cleaner, Shift, Site
+from app.ranking import weekly_hours
 
 ATTENTION_STATUSES = {NEEDS_REPLACEMENT, NO_CANDIDATES}
 
@@ -28,6 +29,18 @@ class DaySummary:
     shift_count: int
     site_count: int
     attention_count: int
+
+
+@dataclass
+class CleanerRow:
+    cleaner: Cleaner
+    week_hours: float
+
+
+def build_cleaner_rows(cleaners: list[Cleaner], shifts: list[Shift]) -> list[CleanerRow]:
+    """Each cleaner with this week's hours, sick ones first so they stand out."""
+    rows = [CleanerRow(c, weekly_hours(c, shifts)) for c in cleaners]
+    return sorted(rows, key=lambda r: (not r.cleaner.is_sick, r.cleaner.name))
 
 
 def build_day_rows(shifts: list[Shift], sites: list[Site], cleaners: list[Cleaner]) -> list[ShiftRow]:

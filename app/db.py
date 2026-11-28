@@ -24,10 +24,11 @@ from sqlalchemy import (
     func,
     insert,
     select,
+    update,
 )
 
 from app import seed
-from app.models import Cleaner, Shift, Site
+from app.models import REASSIGNED, Cleaner, LogEntry, Shift, Site
 
 DEFAULT_DATABASE_URL = "sqlite:///kotova.db"
 
@@ -68,6 +69,14 @@ shifts_table = Table(
     Column("checked_in_at", DateTime, nullable=True),
 )
 
+log_table = Table(
+    "log_entries",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("created_at", DateTime, nullable=False),
+    Column("message", String, nullable=False),
+)
+
 
 # --- setup ---------------------------------------------------------------
 
@@ -84,6 +93,12 @@ def init_db(engine: Engine) -> None:
     metadata.create_all(engine)
     if is_empty(engine):
         insert_seed_data(engine)
+
+
+def reset_demo_data(engine: Engine) -> None:
+    """Drop everything and load fresh fake data for today."""
+    metadata.drop_all(engine)
+    init_db(engine)
 
 
 def is_empty(engine: Engine) -> bool:
@@ -161,3 +176,52 @@ def load_shifts_for_day(engine: Engine, day: date) -> list[Shift]:
     )
     with engine.connect() as conn:
         return [row_to_shift(r) for r in conn.execute(query)]
+
+
+def load_cleaner(engine: Engine, cleaner_id: int) -> Cleaner | None:
+    with engine.connect() as conn:
+        row = conn.execute(select(cleaners_table).where(cleaners_table.c.id == cleaner_id)).first()
+        return row_to_cleaner(row) if row else None
+
+
+def load_shift(engine: Engine, shift_id: int) -> Shift | None:
+    with engine.connect() as conn:
+        row = conn.execute(select(shifts_table).where(shifts_table.c.id == shift_id)).first()
+        return row_to_shift(row) if row else None
+
+
+def load_log(engine: Engine, limit: int) -> list[LogEntry]:
+    query = select(log_table).order_by(log_table.c.id.desc()).limit(limit)
+    with engine.connect() as conn:
+        return [LogEntry(r.id, r.created_at, r.message) for r in conn.execute(query)]
+
+
+# --- writes (each one is a single transaction) ---------------------------
+
+def add_log(engine: Engine, created_at: datetime, message: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(insert(log_table).values(created_at=created_at, message=message))
+
+
+def save_sickness(
+    engine: Engine, cleaner_id: int, status_by_shift: dict[int, str], created_at: datetime, message: str
+) -> None:
+    """Mark the cleaner sick, update the affected shifts and log it, all or nothing."""
+    with engine.begin() as conn:
+        conn.execute(update(cleaners_table).where(cleaners_table.c.id == cleaner_id).values(is_sick=True))
+        for shift_id, status in status_by_shift.items():
+            conn.execute(update(shifts_table).where(shifts_table.c.id == shift_id).values(status=status))
+        conn.execute(insert(log_table).values(created_at=created_at, message=message))
+
+
+def save_reassignment(
+    engine: Engine, shift_id: int, cleaner_id: int, created_at: datetime, message: str
+) -> None:
+    """Give the shift to the new cleaner and log it, all or nothing."""
+    with engine.begin() as conn:
+        conn.execute(
+            update(shifts_table)
+            .where(shifts_table.c.id == shift_id)
+            .values(cleaner_id=cleaner_id, status=REASSIGNED)
+        )
+        conn.execute(insert(log_table).values(created_at=created_at, message=message))

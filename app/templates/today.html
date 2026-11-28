@@ -2,8 +2,16 @@
 {% block title %}Tänään{% endblock %}
 {% block content %}
 <section class="hero">
-  <p class="eyebrow">{{ day_label }}</p>
-  <h1>Päivän siivousvuorot</h1>
+  <div class="hero-top">
+    <div>
+      <p class="eyebrow">{{ day_label }}</p>
+      <h1>Päivän siivousvuorot</h1>
+    </div>
+    <form method="post" action="/demo/reset"
+          onsubmit="return confirm('Nollataanko demo? Kaikki muutokset poistetaan.')">
+      <button class="btn btn-ghost" type="submit">Nollaa demo</button>
+    </form>
+  </div>
   <div class="stats">
     <div class="stat"><span class="stat-value">{{ summary.shift_count }}</span><span>vuoroa</span></div>
     <div class="stat"><span class="stat-value">{{ summary.site_count }}</span><span>kohdetta</span></div>
@@ -13,29 +21,90 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>Vuorot</h2>
-  {% if rows %}
-  <table class="shifts">
-    <thead>
-      <tr><th>Aika</th><th>Kohde</th><th>Siivooja</th><th>Tila</th></tr>
-    </thead>
-    <tbody>
-      {% for row in rows %}
-      <tr class="{% if row.needs_attention %}row-alert{% endif %}">
-        <td class="time">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}</td>
-        <td>
-          <strong>{{ row.site.name }}</strong>
-          <span class="muted">{{ row.site.area }}</span>
-        </td>
-        <td>{{ row.cleaner.name if row.cleaner else "–" }}</td>
-        <td><span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="empty">Ei vuoroja tälle päivälle.</p>
-  {% endif %}
+{% if attention_rows %}
+<section class="card card-alert">
+  <h2>Sijaista tarvitaan</h2>
+  {% for row in attention_rows %}
+  <article class="replacement">
+    <header class="replacement-head">
+      <div>
+        <strong>{{ row.site.name }}</strong>
+        <span class="muted">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}
+          · {{ row.site.area }} · sairastunut: {{ row.cleaner.name if row.cleaner else "–" }}</span>
+      </div>
+      <span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span>
+    </header>
+    <div hx-get="/shifts/{{ row.shift.id }}/candidates" hx-trigger="load" hx-swap="innerHTML">
+      <p class="muted">Haetaan sijaisehdotuksia…</p>
+    </div>
+  </article>
+  {% endfor %}
 </section>
+{% endif %}
+
+<div class="layout">
+  <section class="card">
+    <h2>Vuorot</h2>
+    {% if rows %}
+    <table class="shifts">
+      <thead>
+        <tr><th>Aika</th><th>Kohde</th><th>Siivooja</th><th>Tila</th></tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr class="{% if row.needs_attention %}row-alert{% endif %}">
+          <td class="time">{{ row.shift.start.strftime('%H:%M') }}–{{ row.shift.end.strftime('%H:%M') }}</td>
+          <td>
+            <strong>{{ row.site.name }}</strong>
+            <span class="muted">{{ row.site.area }}</span>
+          </td>
+          <td>{{ row.cleaner.name if row.cleaner else "–" }}</td>
+          <td><span class="badge badge-{{ row.shift.status }}">{{ row.status_label }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">Ei vuoroja tälle päivälle. Paina "Nollaa demo" ladataksesi tämän päivän vuorot.</p>
+    {% endif %}
+  </section>
+
+  <aside>
+    <section class="card">
+      <h2>Siivoojat</h2>
+      <ul class="cleaners">
+        {% for crow in cleaner_rows %}
+        {% set c = crow.cleaner %}
+        <li>
+          <div>
+            <strong>{{ c.name }}</strong>
+            <span class="muted">{{ c.area }} · {{ '%g' % crow.week_hours }} / {{ '%g' % c.max_weekly_hours }} h</span>
+          </div>
+          {% if c.is_sick %}
+          <span class="badge badge-sick">Sairas</span>
+          {% else %}
+          <form method="post" action="/cleaners/{{ c.id }}/sick"
+                onsubmit="return confirm('Merkitäänkö {{ c.name }} sairaaksi?')">
+            <button class="btn btn-small" type="submit">Merkitse sairaaksi</button>
+          </form>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Loki</h2>
+      {% if log %}
+      <ol class="log">
+        {% for entry in log %}
+        <li><span class="time">{{ entry.created_at.strftime('%H:%M') }}</span> {{ entry.message }}</li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="empty">Ei muutoksia vielä.</p>
+      {% endif %}
+    </section>
+  </aside>
+</div>
 {% endblock %}

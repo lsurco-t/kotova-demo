@@ -1,0 +1,39 @@
+{# Partial loaded by HTMX into each "Sijaista tarvitaan" item. #}
+{% set result = view.result %}
+{% if result.has_candidates %}
+<ol class="candidates">
+  {% for cand in result.candidates %}
+  <li class="candidate {% if loop.first %}candidate-best{% endif %}">
+    <div class="candidate-main">
+      <div>
+        <strong>{{ cand.cleaner.name }}</strong>
+        {% if loop.first %}<span class="badge badge-best">Paras ehdotus</span>{% endif %}
+        <ul class="reasons">
+          {% for reason in cand.reasons %}<li>{{ reason }}</li>{% endfor %}
+        </ul>
+      </div>
+      <div class="candidate-side">
+        <span class="score">{{ cand.score }} p</span>
+        <form method="post" action="/shifts/{{ view.row.shift.id }}/assign">
+          <input type="hidden" name="cleaner_id" value="{{ cand.cleaner.id }}">
+          <button class="btn" type="submit">Valitse</button>
+        </form>
+      </div>
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="no-candidates">Ei sopivia sijaisia. Kaikki siivoojat on suljettu pois alla olevista syistä.</p>
+{% endif %}
+
+{% if result.excluded %}
+<details class="excluded">
+  <summary>Pois suljetut ({{ result.excluded | length }})</summary>
+  <ul>
+    {% for ex in result.excluded %}
+    <li><strong>{{ ex.cleaner.name }}</strong>: {{ ex.reason }}</li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
