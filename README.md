@@ -147,6 +147,9 @@ so the supervisor can see *why* someone is suggested, not just a number.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) and error
   cases (unknown ids, invalid input, bad time, assigning an excluded cleaner) on a temporary database.
 
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs ruff, pytest and a Docker
+build on every push and pull request.
+
 I also ran the Docker image and clicked through the demo flow by hand.
 
 ## Unfinished / known limitations
