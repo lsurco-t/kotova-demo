@@ -15,12 +15,21 @@ This demo helps the **supervisor**. Mark a cleaner as sick and the app:
 1. lists the shifts that lost their cleaner,
 2. suggests replacements for each shift, ranked, with the reason behind every point,
 3. explains why the other cleaners were excluded (sick, overlapping shift, weekly hours),
-4. reassigns the shift when the supervisor picks someone, and writes it to a log,
-5. when nobody can take a shift, flags it red and offers two ways out:
-   - **move it** to the nearest earlier or later time when someone is free, or
-   - **cancel it**,
+4. when nobody can take a shift, flags it red and offers to **move it** to the nearest earlier or later
+   time when someone is free, or to **cancel it**,
+5. offers the shift to the chosen replacement and records their answer; a moved shift also needs the
+   **client's** answer. Each step comes with a ready-made message to send, and every change goes to a log.
 
-   each with a ready-made message to the client.
+Nothing is confirmed until the people affected say yes:
+
+```
+open ──offer──► waiting for cleaner ──yes──► confirmed
+                     │   (moved shift) └─yes──► waiting for client ──yes──► confirmed (new time)
+                     no                                │
+                     ▼                                 ├─ wants the original time ──► open again
+               open again, that cleaner                └─ does not want the service ──► cancelled
+               is not suggested again
+```
 
 ## Try it
 
@@ -32,11 +41,14 @@ This demo helps the **supervisor**. Mark a cleaner as sick and the app:
    where they are. Click **Ratkaise seuraava →** or a bar to open it in a drawer on the right:
    - **Aviapoliksen hotelli 15:00–18:00**: Aino is recommended (has worked there, knows window
      cleaning). Hover a tag for the full reason; **Pois suljetut** shows that Mikko and Elina would
-     exceed their weekly hours. Click **Valitse Aino Korhonen**.
+     exceed their weekly hours. Click **Tarjoa vuoro: Aino Korhonen**. The bar moves to Aino's row as a
+     dashed "waiting" bar and the drawer shows a message to send her. Click **Aino hyväksyi**, or try
+     **Aino kieltäytyi**: the shift reopens and Aino is no longer suggested for it.
    - **Tikkurilan logistiikkakeskus 06:00–10:00**: nobody can take it at 06:00. The recommended fix is to
-     move it to 08:00 for Pekka, with a ready message for the client. Other times and cancelling are
-     listed below. Click **Siirrä ja valitse Pekka Heikkinen**.
-4. The bars move to Aino's and Pekka's rows and the guide shows step 3. Click any cleaner's name to see
+     move it to 08:00 for Pekka. Click **Tarjoa siirto: Pekka Heikkinen**, then **Pekka hyväksyi**. Now the
+     client must agree: the drawer shows the message for the client and three answers (accept, keep the
+     original time, cancel the service).
+4. When every shift is confirmed or cancelled, the guide shows step 3. Click any cleaner's name to see
    their day or mark them sick. **Nollaa demo** in the top bar starts over.
 
 ## Run locally
@@ -131,6 +143,11 @@ so the supervisor can see *why* someone is suggested, not just a number.
   says what it says: you can see who is busy when, and where a moved shift fits. Details open in a drawer over the timeline (`/?shift=ID`,
   `/?cleaner=ID`), so the page never changes shape, and each drawer leads with one recommended action.
   Bar positions are percentages from a pure function, so the layout is plain CSS and easy to test.
+- **Nothing is confirmed until the people affected say yes.** Picking a replacement only *offers* the
+  shift; their time is reserved meanwhile, so nobody double-books them. A "no" puts the shift back to
+  open at its original time, and a cleaner who declined is not suggested again. Each answer is a pure
+  `plan_*` function in `workflow.py` with its own test. The app does not send messages itself: the
+  supervisor copies the ready text and records the answer, which keeps the demo free of real systems.
 - **Server-rendered HTML with HTMX instead of a single-page app.** One deployable, no frontend build,
   and all logic stays in Python where it is tested. HTMX makes timeline links open and close the drawer
   without reloading the page. Actions (choose, move, cancel, mark sick) are plain forms with a
@@ -153,13 +170,14 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-110 tests:
+132 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
   plus the two demo scenarios from the seed data.
 - `test_workflow.py`: affected shifts, "no candidates" status, rechecking other open shifts after
-  a change, server-side eligibility check for reassigning and moving, cancelling, log texts.
+  a change, server-side eligibility check for offering and moving, every cleaner and client answer
+  (yes, no, original time, cancel), cancelling, log texts.
 - `test_escalation.py`: time suggestions (nearest first, inside the working day, one per cleaner,
   none when nobody is ever free) and client messages.
 - `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts).
@@ -175,8 +193,10 @@ I also ran the Docker image and clicked through the demo flow by hand.
 ## Unfinished / known limitations
 
 - **No login.** Anyone with the link can use it. A real version needs supervisor accounts.
-- **No notifications.** The chosen replacement is not told by SMS or app message, and client messages
-  are drafts to copy, not sent.
+- **No real messages.** Offers to cleaners and messages to clients are drafts to copy, and the supervisor
+  records the answers by hand. A real version would send them by SMS or email and read the replies.
+- **No database migrations.** If the tables do not match the code (after a schema change), the demo data
+  is rebuilt from scratch on startup. A real system would use a migration tool such as Alembic.
 - **No partner companies.** Offering a shift to a subcontractor would be the next escalation step.
 - **Time suggestions ignore the clock.** They can suggest a time that has already passed today, and
   they assume the client accepts any time between 05:00 and 22:00.
