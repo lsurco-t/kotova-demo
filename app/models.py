@@ -90,6 +90,9 @@ class Shift:
     original_end: datetime | None = None
     # Cleaners who said no to this shift; they are not suggested again.
     declined_cleaner_ids: set[int] = field(default_factory=set)
+    # Goes up on every change. Forms send the version they showed, so an action based on
+    # an outdated page (another tab, another supervisor) is rejected instead of saved.
+    version: int = 1
 
     @property
     def hours(self) -> float:

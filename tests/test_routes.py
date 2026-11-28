@@ -4,8 +4,16 @@ Seed: Matti (id 1) has shift 1 (06:00, no candidates) and shift 10 (15:00, Aino 
 Pekka (id 7) is free at 08:00, Mikko (id 5) is near his weekly limit.
 """
 
+from app import db
+
 MATTI, AINO, MIKKO, PEKKA = 1, 2, 5, 7
 MORNING, AFTERNOON = 1, 10
+
+
+def shift_action(client, shift_id: int, action: str, data: dict | None = None, **kwargs):
+    """POST a shift form the way the page does: with the shift's current version."""
+    version = db.load_shift(client.app.state.engine, shift_id).version
+    return client.post(f"/shifts/{shift_id}/{action}", data={"version": version, **(data or {})}, **kwargs)
 
 
 def mark_matti_sick(client) -> None:
@@ -101,7 +109,7 @@ def test_unknown_selected_shift_falls_back_to_default_view(client):
 
 def test_offering_a_shift_waits_for_the_cleaner(client):
     mark_matti_sick(client)
-    response = client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO}, follow_redirects=False)
+    response = shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO}, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == f"/?shift={AFTERNOON}"  # drawer stays open for the next step
     page = client.get(response.headers["location"]).text
@@ -113,16 +121,16 @@ def test_offering_a_shift_waits_for_the_cleaner(client):
 
 def test_cleaner_yes_confirms_replacement(client):
     mark_matti_sick(client)
-    client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
-    assert client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "yes"}).status_code == 200
+    shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
+    assert shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "yes"}).status_code == 200
     page = client.get("/").text
     assert "Aviapoliksen hotelli 15:00–18:00: Aino Korhonen hyväksyi. Matti Virtanen → Aino Korhonen." in page
 
 
 def test_cleaner_no_reopens_shift_and_excludes_them(client):
     mark_matti_sick(client)
-    client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
-    client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "no"})
+    shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
+    shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "no"})
     drawer = client.get(f"/?shift={AFTERNOON}").text
     assert "Aino Korhonen kieltäytyi. Vuoro on taas avoin." in drawer
     assert "kieltäytyi tästä vuorosta" in drawer  # Aino is now in "Pois suljetut"
@@ -131,26 +139,26 @@ def test_cleaner_no_reopens_shift_and_excludes_them(client):
 
 def test_invalid_answer_returns_clear_400(client):
     mark_matti_sick(client)
-    client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
-    response = client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "maybe"})
+    shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
+    response = shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "maybe"})
     assert response.status_code == 400
 
 
 def test_answer_for_shift_not_waiting_is_rejected(client):
-    response = client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "yes"})
+    response = shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "yes"})
     assert response.status_code == 409
     assert "Vuoro ei odota tätä vastausta." in response.text
 
 
 def test_assigning_excluded_cleaner_is_rejected_on_server(client):
     mark_matti_sick(client)
-    response = client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": MIKKO})
+    response = shift_action(client, AFTERNOON, "assign", {"cleaner_id": MIKKO})
     assert response.status_code == 409
     assert "Mikko Hämäläinen ei voi ottaa vuoroa: viikkotunnit ylittyisivät" in response.text
 
 
 def test_assigning_shift_that_needs_no_replacement_is_rejected(client):
-    response = client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
+    response = shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
     assert response.status_code == 409
     assert "Vuoro ei tarvitse sijaista." in response.text
 
@@ -170,8 +178,8 @@ def test_no_candidates_detail_offers_other_times_messages_and_reasons(client):
 def offer_move_to_pekka_and_accept(client) -> None:
     mark_matti_sick(client)
     form = {"start": "08:00", "cleaner_id": PEKKA}
-    assert client.post(f"/shifts/{MORNING}/reschedule", data=form, follow_redirects=False).status_code == 303
-    client.post(f"/shifts/{MORNING}/cleaner-answer", data={"answer": "yes"})
+    assert shift_action(client, MORNING, "reschedule", form, follow_redirects=False).status_code == 303
+    shift_action(client, MORNING, "cleaner-answer", {"answer": "yes"})
 
 
 def test_moved_shift_waits_for_the_client_after_the_cleaner_says_yes(client):
@@ -184,7 +192,7 @@ def test_moved_shift_waits_for_the_client_after_the_cleaner_says_yes(client):
 
 def test_client_accepts_moved_shift(client):
     offer_move_to_pekka_and_accept(client)
-    client.post(f"/shifts/{MORNING}/client-answer", data={"answer": "accept"})
+    shift_action(client, MORNING, "client-answer", {"answer": "accept"})
     page = client.get("/").text
     assert "Tikkurilan logistiikkakeskus: asiakas hyväksyi uuden ajan klo 08:00–12:00." in page
     assert "bar-rescheduled" in page
@@ -192,7 +200,7 @@ def test_client_accepts_moved_shift(client):
 
 def test_client_does_not_want_the_service_cancels_shift(client):
     offer_move_to_pekka_and_accept(client)
-    client.post(f"/shifts/{MORNING}/client-answer", data={"answer": "cancel"})
+    shift_action(client, MORNING, "client-answer", {"answer": "cancel"})
     page = client.get("/").text
     assert "asiakas ei halua uutta aikaa, vuoro peruttu." in page
     assert "27.5 / 37.5 h" in page  # Pekka's reserved hours are freed again
@@ -200,7 +208,7 @@ def test_client_does_not_want_the_service_cancels_shift(client):
 
 def test_client_wants_original_time_reopens_shift(client):
     offer_move_to_pekka_and_accept(client)
-    client.post(f"/shifts/{MORNING}/client-answer", data={"answer": "restore"})
+    shift_action(client, MORNING, "client-answer", {"answer": "restore"})
     page = client.get(f"/?shift={MORNING}").text
     assert "Vuoro palautettu klo 06:00–10:00." in page
     assert "Kukaan ei voi ottaa vuoroa klo 06:00–10:00." in page  # open again at the original time
@@ -208,34 +216,34 @@ def test_client_wants_original_time_reopens_shift(client):
 
 def test_rescheduling_to_original_time_is_rejected(client):
     mark_matti_sick(client)
-    response = client.post(f"/shifts/{MORNING}/reschedule", data={"start": "06:00", "cleaner_id": PEKKA})
+    response = shift_action(client, MORNING, "reschedule", {"start": "06:00", "cleaner_id": PEKKA})
     assert response.status_code == 409
 
 
 def test_rescheduling_with_bad_time_returns_400(client):
     mark_matti_sick(client)
-    response = client.post(f"/shifts/{MORNING}/reschedule", data={"start": "kahdeksan", "cleaner_id": PEKKA})
+    response = shift_action(client, MORNING, "reschedule", {"start": "kahdeksan", "cleaner_id": PEKKA})
     assert response.status_code == 400
     assert "Virheellinen kellonaika." in response.text
 
 
 def test_cancelling_open_shift_marks_it_cancelled(client):
     mark_matti_sick(client)
-    assert client.post(f"/shifts/{MORNING}/cancel", follow_redirects=False).status_code == 303
+    assert shift_action(client, MORNING, "cancel", follow_redirects=False).status_code == 303
     page = client.get("/").text
     assert 'class="bar bar-ghost"' in page  # stays in Matti's row as a grey ghost
     assert "Tikkurilan logistiikkakeskus 06:00–10:00 peruttu, asiakkaalle ilmoitettu." in page
 
 
 def test_cancelling_covered_shift_is_rejected(client):
-    assert client.post(f"/shifts/{MORNING}/cancel").status_code == 409
+    assert shift_action(client, MORNING, "cancel").status_code == 409
 
 
 def test_guide_reaches_step_three_when_all_shifts_are_handled(client):
     mark_matti_sick(client)
-    client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
-    client.post(f"/shifts/{AFTERNOON}/cleaner-answer", data={"answer": "yes"})
-    client.post(f"/shifts/{MORNING}/cancel")
+    shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
+    shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "yes"})
+    shift_action(client, MORNING, "cancel")
     assert "Kaikki vuorot hoidettu." in client.get("/").text
 
 
@@ -248,12 +256,12 @@ def test_unknown_cleaner_returns_clear_404(client):
 
 
 def test_unknown_shift_returns_clear_404(client):
-    assert client.post("/shifts/999/cancel").status_code == 404
+    assert client.post("/shifts/999/cancel", data={"version": 1}).status_code == 404
 
 
 def test_non_numeric_cleaner_id_returns_clear_400(client):
     mark_matti_sick(client)
-    response = client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": "abc"})
+    response = shift_action(client, AFTERNOON, "assign", {"cleaner_id": "abc"})
     assert response.status_code == 400
     assert "Virheellinen syöte" in response.text
 
@@ -269,3 +277,66 @@ def test_reset_demo_restores_seed_data(client):
 def test_browser_tab_title_names_the_app(client):
     assert "<title>Siivousvuorot · demo</title>" in client.get("/").text
     assert "<title>Virhe · Siivousvuorot</title>" in client.post("/cleaners/999/sick").text
+
+
+# --- outdated pages -------------------------------------------------------------
+
+def test_drawer_forms_send_the_current_shift_version(client):
+    mark_matti_sick(client)
+    version = db.load_shift(client.app.state.engine, AFTERNOON).version
+    page = client.get(f"/?shift={AFTERNOON}").text
+    assert f'name="version" value="{version}"' in page
+
+
+def test_shift_form_without_version_is_rejected(client):
+    mark_matti_sick(client)
+    response = client.post(f"/shifts/{AFTERNOON}/assign", data={"cleaner_id": AINO})
+    assert response.status_code == 400
+
+
+def test_answer_from_outdated_page_is_not_given_to_the_next_offer(client):
+    # Tab 1 shows Aino's offer. Meanwhile, in tab 2, Aino says no and the shift goes to Hanna.
+    # Tab 1's "Aino hyväksyi" must not be saved as Hanna's yes.
+    mark_matti_sick(client)
+    shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
+    old_version = db.load_shift(client.app.state.engine, AFTERNOON).version
+    shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "no"})
+    shift_action(client, AFTERNOON, "assign", {"cleaner_id": 8})  # Hanna
+    response = client.post(
+        f"/shifts/{AFTERNOON}/cleaner-answer", data={"version": old_version, "answer": "yes"}
+    )
+    assert response.status_code == 409
+    assert "Vuoroa on muutettu" in response.text
+    assert f'href="/?shift={AFTERNOON}"' in response.text  # back to the shift, not the front page
+    assert "Odottaa siivoojaa" in client.get(f"/?shift={AFTERNOON}").text  # still waiting for Hanna
+
+
+def test_double_submit_of_the_same_offer_is_rejected(client):
+    mark_matti_sick(client)
+    version = db.load_shift(client.app.state.engine, AFTERNOON).version
+    form = {"version": version, "cleaner_id": AINO}
+    assert client.post(f"/shifts/{AFTERNOON}/assign", data=form, follow_redirects=False).status_code == 303
+    assert client.post(f"/shifts/{AFTERNOON}/assign", data=form).status_code == 409
+
+
+def test_save_is_rejected_if_someone_saves_while_the_action_is_deciding(client, monkeypatch):
+    # Two supervisors offer two overlapping shifts to the same cleaner at the same moment:
+    # both checks pass on the same data. Simulated by saving another change in the middle.
+    from app.models import Plan
+
+    engine = client.app.state.engine
+    mark_matti_sick(client)
+    real_load = db.load_shifts_for_day
+
+    def load_then_someone_else_saves(engine_, day):
+        shifts = real_load(engine_, day)
+        db.save_plan(engine_, Plan(statuses={}, message="toinen esihenkilö"), shifts[0].start,
+                     db.load_revision(engine_))
+        return shifts
+
+    monkeypatch.setattr(db, "load_shifts_for_day", load_then_someone_else_saves)
+    response = shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
+    monkeypatch.undo()
+    assert response.status_code == 409
+    assert "Joku muu tallensi muutoksen samalla hetkellä" in response.text
+    assert db.load_shift(engine, AFTERNOON).cleaner_id == MATTI  # the offer was not saved

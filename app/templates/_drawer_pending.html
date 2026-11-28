@@ -37,10 +37,12 @@
   <h3 class="section-label">2. Kirjaa siivoojan vastaus</h3>
   <div class="answer-buttons">
     <form method="post" action="/shifts/{{ shift.id }}/cleaner-answer">
+      <input type="hidden" name="version" value="{{ shift.version }}">
       <input type="hidden" name="answer" value="yes">
       <button class="btn btn-primary-wide" type="submit">{{ row.cleaner.name.split()[0] }} hyväksyi</button>
     </form>
     <form method="post" action="/shifts/{{ shift.id }}/cleaner-answer">
+      <input type="hidden" name="version" value="{{ shift.version }}">
       <input type="hidden" name="answer" value="no">
       <button class="btn btn-secondary-wide" type="submit">{{ row.cleaner.name.split()[0] }} kieltäytyi</button>
     </form>
@@ -58,6 +60,7 @@
 <section>
   <h3 class="section-label">2. Kirjaa asiakkaan vastaus</h3>
   <form method="post" action="/shifts/{{ shift.id }}/client-answer">
+    <input type="hidden" name="version" value="{{ shift.version }}">
     <input type="hidden" name="answer" value="accept">
     <button class="btn btn-primary-wide" type="submit">Asiakas hyväksyi uuden ajan</button>
   </form>
@@ -68,6 +71,7 @@
         <span class="muted small">Vuoro palaa avoimeksi klo {{ shift_detail.original_time }}, {{ row.cleaner.name.split()[0] }} vapautuu.</span>
       </div>
       <form method="post" action="/shifts/{{ shift.id }}/client-answer">
+        <input type="hidden" name="version" value="{{ shift.version }}">
         <input type="hidden" name="answer" value="restore">
         <button class="btn btn-small" type="submit">Palauta</button>
       </form>
@@ -78,6 +82,7 @@
         <span class="muted small">Vuoro perutaan, {{ row.cleaner.name.split()[0] }} vapautuu.</span>
       </div>
       <form method="post" action="/shifts/{{ shift.id }}/client-answer">
+        <input type="hidden" name="version" value="{{ shift.version }}">
         <input type="hidden" name="answer" value="cancel">
         <button class="btn btn-small btn-small-danger" type="submit">Peru vuoro</button>
       </form>

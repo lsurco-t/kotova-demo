@@ -54,6 +54,16 @@ def changed_statuses(shifts: list[Shift], new_statuses: dict[int, str]) -> dict[
     return {shift_id: status for shift_id, status in new_statuses.items() if current.get(shift_id) != status}
 
 
+def stale_problem(shift: Shift, seen_version: int) -> str | None:
+    """The page the action came from showed an older version of the shift."""
+    if shift.version != seen_version:
+        return (
+            "Vuoroa on muutettu sen jälkeen, kun sivu avattiin (esimerkiksi toisessa välilehdessä "
+            "tai toisen esihenkilön toimesta). Mitään ei tallennettu: tarkista tilanne ja yritä uudelleen."
+        )
+    return None
+
+
 # --- sickness ----------------------------------------------------------------
 
 def plan_sickness(cleaner: Cleaner, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift]) -> Plan:

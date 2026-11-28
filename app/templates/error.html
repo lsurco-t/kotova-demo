@@ -4,6 +4,6 @@
 <section class="card error-card">
   <h1>Toimintoa ei voitu tehdä</h1>
   <p>{{ message }}</p>
-  <a class="btn" href="/">Takaisin etusivulle</a>
+  <a class="btn" href="{{ back_url }}">{% if back_url == "/" %}Takaisin etusivulle{% else %}Näytä vuoron tilanne{% endif %}</a>
 </section>
 {% endblock %}

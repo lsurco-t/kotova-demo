@@ -32,6 +32,7 @@ from app.workflow import (
     refresh_open_statuses,
     reschedule_problem,
     sickness_log_message,
+    stale_problem,
 )
 
 MATTI = Cleaner(1, "Matti", "Vantaa")
@@ -270,3 +271,11 @@ def test_plan_cancellation_sets_status_and_logs():
 
 def test_plan_sickness_marks_the_cleaner_sick():
     assert plan_sickness(MATTI, [MATTI], [SITE], []).sick_cleaner_id == 1
+
+
+# --- outdated page ------------------------------------------------------------
+
+def test_stale_problem_when_shift_changed_since_page_was_shown():
+    shift = replace(make_shift(1, 1), version=3)
+    assert stale_problem(shift, seen_version=3) is None
+    assert stale_problem(shift, seen_version=2).startswith("Vuoroa on muutettu")

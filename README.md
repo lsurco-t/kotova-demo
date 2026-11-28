@@ -174,6 +174,20 @@ so the supervisor can see *why* someone is suggested, not just a number.
 - **Weekly hours are calculated, not stored.** Hours = earlier this week + today's shifts the cleaner
   will actually work. Nothing to keep in sync when shifts move.
 - **Finnish time.** Times use `Europe/Helsinki`, so "today" is correct even when the server runs in UTC.
+- **A fixed demo clock.** Suggested new times must start at least an hour after "now" (time to get
+  there), never in the past. With the real clock the demo would be useless in the evening, when every
+  shift is over, so the demo always plans as if it were 05:30, when the sick call comes in (shown in
+  the top bar). `DEMO_TIME = None` in `config.py` switches to the real clock. The log keeps real times.
+- **Safe with several tabs or supervisors.** Two checks stop an action from being saved on outdated
+  data, and both give a clear Finnish message instead of a wrong save:
+  - *Outdated page:* every shift has a `version` that goes up on each change, and each form sends the
+    version it showed. Example: tab 1 still shows Aino's offer, but in tab 2 Aino declined and the
+    shift went to Hanna. Tab 1's "Aino hyväksyi" is rejected instead of being saved as Hanna's yes.
+  - *Two saves at the same moment:* each action reads a revision number before reading data, and the
+    save transaction only goes through if the revision is unchanged
+    (`UPDATE app_state SET revision = revision + 1 WHERE revision = :seen`). This also covers two
+    supervisors offering two overlapping shifts to the same cleaner at once. It is optimistic locking:
+    no locks are held while the page is open.
 
 ## Testing
 
@@ -182,7 +196,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-139 tests:
+156 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
@@ -190,13 +204,16 @@ so the supervisor can see *why* someone is suggested, not just a number.
 - `test_workflow.py`: affected shifts, "no candidates" status, rechecking other open shifts after
   a change, server-side eligibility check for offering and moving, every cleaner and client answer
   (yes, no, original time, cancel), cancelling, log texts.
-- `test_escalation.py`: time suggestions (nearest first, inside the working day, one per cleaner,
+- `test_escalation.py`: time suggestions (nearest first, inside the working day, never before "now" + notice, one per cleaner,
   none when nobody is ever free) and client messages.
 - `test_contact.py`: `sms:` and `mailto:` links (encoding, no phone number, edited text replaces the body).
 - `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts).
-- `test_schedule.py`, `test_db.py`: view rows and totals, seeding, saving and loading data.
+- `test_schedule.py`, `test_db.py`, `test_clock.py`: view rows and totals, seeding, saving and loading
+  data, shift versions and the revision check, the demo clock.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) and error
   cases (unknown ids, invalid input, bad time, assigning an excluded cleaner) on a temporary database.
+  Also concurrency: an answer from an outdated tab, a double submit, and a simulated race where
+  another save lands while an action is deciding (nothing is written).
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs ruff, pytest and a Docker
 build on every push and pull request.
@@ -213,13 +230,13 @@ headless browser (Playwright, not part of CI) at phone, tablet and desktop sizes
 - **No database migrations.** If the tables do not match the code (after a schema change), the demo data
   is rebuilt from scratch on startup. A real system would use a migration tool such as Alembic.
 - **No partner companies.** Offering a shift to a subcontractor would be the next escalation step.
-- **Time suggestions ignore the clock.** They can suggest a time that has already passed today, and
-  they assume the client accepts any time between 05:00 and 22:00.
+- **Simple time window.** Time suggestions assume the client accepts any time between 05:00 and 22:00;
+  real sites have opening hours.
 - **Simple scoring.** Fixed weights, chosen by hand. A real version would tune them with supervisors.
 - **No real travel times.** "Same area" is a simple match on area name, not distance or public transport.
 - **Late check-in not done.** The optional "not checked in 15 min after start" flag is not built.
 - **One day only.** The view shows today; sickness cannot be undone except by resetting the demo.
 - **Small screens.** On a phone the timeline still scrolls sideways (with names pinned). With many
   cleaners, a phone-first list of open shifts would be the next step.
-- **No protection against two supervisors at once.** Two people picking a replacement at the same
-  moment are not handled.
+- **No live updates.** Another supervisor's change shows up after a reload (or as a clear error when
+  acting on an outdated page), not instantly.

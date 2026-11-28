@@ -74,6 +74,7 @@ shifts_table = Table(
     Column("original_starts_at", DateTime, nullable=True),
     Column("original_ends_at", DateTime, nullable=True),
     Column("declined_cleaner_ids", JSON, nullable=False, default=list),  # list of cleaner ids
+    Column("version", Integer, nullable=False, default=1),  # +1 on every change, see Shift.version
 )
 
 log_table = Table(
@@ -86,6 +87,20 @@ log_table = Table(
 
 
 # --- setup ---------------------------------------------------------------
+
+# One row. Every save checks that nothing was saved since its data was read, and adds 1.
+# This stops two actions at the same moment from both passing their checks on old data.
+app_state_table = Table(
+    "app_state",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("revision", Integer, nullable=False),
+)
+
+
+class ConcurrentChangeError(Exception):
+    """Someone else saved a change between this action reading the data and saving."""
+
 
 def database_url() -> str:
     return os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
@@ -140,9 +155,12 @@ def schema_is_current(engine: Engine) -> bool:
 
 
 def reset_demo_data(engine: Engine) -> None:
-    """Drop everything and load fresh fake data for today."""
+    """Drop everything and load fresh fake data for today. The revision keeps counting up,
+    so an action that read the data before the reset cannot be saved after it."""
+    next_revision = load_revision(engine) + 1
     metadata.drop_all(engine)
-    init_db(engine)
+    metadata.create_all(engine)
+    insert_seed_data(engine, revision=next_revision)
 
 
 def is_empty(engine: Engine) -> bool:
@@ -150,8 +168,9 @@ def is_empty(engine: Engine) -> bool:
         return conn.scalar(select(func.count()).select_from(cleaners_table)) == 0
 
 
-def insert_seed_data(engine: Engine) -> None:
+def insert_seed_data(engine: Engine, revision: int = 1) -> None:
     with engine.begin() as conn:
+        conn.execute(insert(app_state_table).values(id=1, revision=revision))
         conn.execute(insert(cleaners_table), [cleaner_to_row(c) for c in seed.make_cleaners()])
         conn.execute(insert(sites_table), [site_to_row(s) for s in seed.make_sites()])
         conn.execute(insert(shifts_table), [shift_to_row(s) for s in seed.make_shifts()])
@@ -195,6 +214,7 @@ def shift_to_row(s: Shift) -> dict:
         "ends_at": s.end, "status": s.status, "checked_in_at": s.checked_in_at,
         "original_cleaner_id": s.original_cleaner_id, "original_starts_at": s.original_start,
         "original_ends_at": s.original_end, "declined_cleaner_ids": sorted(s.declined_cleaner_ids),
+        "version": s.version,
     }
 
 
@@ -204,6 +224,7 @@ def row_to_shift(r) -> Shift:
         end=r.ends_at, status=r.status, checked_in_at=r.checked_in_at,
         original_cleaner_id=r.original_cleaner_id, original_start=r.original_starts_at,
         original_end=r.original_ends_at, declined_cleaner_ids=set(r.declined_cleaner_ids or []),
+        version=r.version,
     )
 
 
@@ -244,6 +265,12 @@ def load_shift(engine: Engine, shift_id: int) -> Shift | None:
         return row_to_shift(row) if row else None
 
 
+def load_revision(engine: Engine) -> int:
+    """Read this before loading the data an action decides on; pass it to save_plan."""
+    with engine.connect() as conn:
+        return conn.scalar(select(app_state_table.c.revision).where(app_state_table.c.id == 1)) or 0
+
+
 def load_log(engine: Engine, limit: int) -> list[LogEntry]:
     query = select(log_table).order_by(log_table.c.id.desc()).limit(limit)
     with engine.connect() as conn:
@@ -262,9 +289,14 @@ def add_log(engine: Engine, created_at: datetime, message: str) -> None:
         conn.execute(insert(log_table).values(created_at=created_at, message=message))
 
 
-def save_plan(engine: Engine, plan: Plan, created_at: datetime) -> None:
-    """Save everything a workflow step decided, all or nothing."""
+def save_plan(engine: Engine, plan: Plan, created_at: datetime, revision: int) -> None:
+    """Save everything a workflow step decided, all or nothing.
+
+    `revision` is what load_revision returned before the data was read. If anything was
+    saved since, nothing is written and ConcurrentChangeError is raised.
+    """
     with engine.begin() as conn:
+        claim_revision(conn, revision)
         if plan.sick_cleaner_id is not None:
             conn.execute(
                 update(cleaners_table).where(cleaners_table.c.id == plan.sick_cleaner_id).values(is_sick=True)
@@ -272,10 +304,40 @@ def save_plan(engine: Engine, plan: Plan, created_at: datetime) -> None:
         if plan.updated_shift is not None:
             save_shift(conn, plan.updated_shift)
         update_statuses(conn, plan.statuses)
+        bump_versions(conn, changed_shift_ids(plan))
         conn.execute(insert(log_table).values(created_at=created_at, message=plan.message))
+
+
+def claim_revision(conn: Connection, expected: int) -> None:
+    """Add 1 to the revision only if it is still `expected`. The UPDATE locks the row, so of
+    two saves at the same moment the second one waits and then finds the revision changed."""
+    result = conn.execute(
+        update(app_state_table)
+        .where(app_state_table.c.id == 1, app_state_table.c.revision == expected)
+        .values(revision=app_state_table.c.revision + 1)
+    )
+    if result.rowcount != 1:
+        raise ConcurrentChangeError
+
+
+def changed_shift_ids(plan: Plan) -> set[int]:
+    ids = set(plan.statuses)
+    if plan.updated_shift is not None:
+        ids.add(plan.updated_shift.id)
+    return ids
+
+
+def bump_versions(conn: Connection, shift_ids: set[int]) -> None:
+    if shift_ids:
+        conn.execute(
+            update(shifts_table)
+            .where(shifts_table.c.id.in_(shift_ids))
+            .values(version=shifts_table.c.version + 1)
+        )
 
 
 def save_shift(conn: Connection, shift: Shift) -> None:
     """Write a changed shift (cleaner, times, offer details). Its status comes from plan.statuses."""
-    values = {k: v for k, v in shift_to_row(shift).items() if k not in ("id", "site_id", "status")}
+    skip = ("id", "site_id", "status", "version")  # status from plan.statuses, version from bump_versions
+    values = {k: v for k, v in shift_to_row(shift).items() if k not in skip}
     conn.execute(update(shifts_table).where(shifts_table.c.id == shift.id).values(**values))

@@ -39,6 +39,7 @@
       <span class="score">{{ best.score }} p</span>
     </div>
     <form method="post" action="/shifts/{{ shift.id }}/assign">
+      <input type="hidden" name="version" value="{{ shift.version }}">
       <input type="hidden" name="cleaner_id" value="{{ best.cleaner.id }}">
       <button class="btn btn-primary-wide" type="submit">Tarjoa vuoro: {{ best.cleaner.name }}</button>
     </form>
@@ -56,6 +57,7 @@
         </div>
         <span class="score score-small">{{ cand.score }} p</span>
         <form method="post" action="/shifts/{{ shift.id }}/assign">
+          <input type="hidden" name="version" value="{{ shift.version }}">
           <input type="hidden" name="cleaner_id" value="{{ cand.cleaner.id }}">
           <button class="btn btn-small" type="submit">Tarjoa</button>
         </form>
@@ -81,6 +83,7 @@
     </div>
     <p class="muted small">Ensin kysytään siivoojalta, sitten asiakkaalta.</p>
     <form method="post" action="/shifts/{{ shift.id }}/reschedule">
+      <input type="hidden" name="version" value="{{ shift.version }}">
       <input type="hidden" name="start" value="{{ first.start.strftime('%H:%M') }}">
       <input type="hidden" name="cleaner_id" value="{{ first.candidate.cleaner.id }}">
       <button class="btn btn-primary-wide" type="submit">Tarjoa siirto: {{ first.candidate.cleaner.name }}</button>
@@ -98,6 +101,7 @@
           <span class="muted">{{ sug.candidate.cleaner.name }}</span>
         </div>
         <form method="post" action="/shifts/{{ shift.id }}/reschedule">
+          <input type="hidden" name="version" value="{{ shift.version }}">
           <input type="hidden" name="start" value="{{ sug.start.strftime('%H:%M') }}">
           <input type="hidden" name="cleaner_id" value="{{ sug.candidate.cleaner.id }}">
           <button class="btn btn-small" type="submit">Tarjoa siirto</button>
@@ -112,6 +116,7 @@
         </div>
         <form method="post" action="/shifts/{{ shift.id }}/cancel"
               onsubmit="return confirm('Perutaanko vuoro? Merkitse vasta kun viesti on lähetetty asiakkaalle.')">
+          <input type="hidden" name="version" value="{{ shift.version }}">
           <button class="btn btn-small btn-small-danger" type="submit">Peru</button>
         </form>
       </li>

@@ -72,36 +72,43 @@ def mark_sick(request: Request, cleaner_id: int) -> RedirectResponse:
     return back_to_front_page()
 
 
-def assign(request: Request, shift_id: int, cleaner_id: Annotated[int, Form()]) -> RedirectResponse:
+# Every shift form sends `version`: the shift version the page showed (see Shift.version).
+Version = Annotated[int, Form()]
+
+
+def assign(
+    request: Request, shift_id: int, version: Version, cleaner_id: Annotated[int, Form()]
+) -> RedirectResponse:
     """Offer the shift to a replacement at its own time."""
-    services.offer_shift(request.app.state.engine, shift_id, cleaner_id)
+    services.offer_shift(request.app.state.engine, shift_id, version, cleaner_id)
     return back_to_shift(shift_id)
 
 
 def reschedule(
-    request: Request, shift_id: int, start: Annotated[str, Form()], cleaner_id: Annotated[int, Form()]
+    request: Request, shift_id: int, version: Version, start: Annotated[str, Form()],
+    cleaner_id: Annotated[int, Form()],
 ) -> RedirectResponse:
     """Offer the shift to a replacement at another time."""
-    services.offer_shift(request.app.state.engine, shift_id, cleaner_id, start)
+    services.offer_shift(request.app.state.engine, shift_id, version, cleaner_id, start)
     return back_to_shift(shift_id)
 
 
 def cleaner_answer(
-    request: Request, shift_id: int, answer: Annotated[Literal["yes", "no"], Form()]
+    request: Request, shift_id: int, version: Version, answer: Annotated[Literal["yes", "no"], Form()]
 ) -> RedirectResponse:
-    services.record_cleaner_answer(request.app.state.engine, shift_id, accepted=answer == "yes")
+    services.record_cleaner_answer(request.app.state.engine, shift_id, version, accepted=answer == "yes")
     return back_to_front_page()
 
 
 def client_answer(
-    request: Request, shift_id: int, answer: Annotated[Literal[CLIENT_ANSWERS], Form()]
+    request: Request, shift_id: int, version: Version, answer: Annotated[Literal[CLIENT_ANSWERS], Form()]
 ) -> RedirectResponse:
-    services.record_client_answer(request.app.state.engine, shift_id, answer)
+    services.record_client_answer(request.app.state.engine, shift_id, version, answer)
     return back_to_front_page()
 
 
-def cancel(request: Request, shift_id: int) -> RedirectResponse:
-    services.cancel_shift(request.app.state.engine, shift_id)
+def cancel(request: Request, shift_id: int, version: Version) -> RedirectResponse:
+    services.cancel_shift(request.app.state.engine, shift_id, version)
     return back_to_front_page()
 
 
@@ -112,13 +119,13 @@ def reset_demo(request: Request) -> RedirectResponse:
 
 # --- error pages ---------------------------------------------------------
 
-def error_page(request: Request, status_code: int, message: str) -> HTMLResponse:
-    context = {"message": message}
+def error_page(request: Request, status_code: int, message: str, back_url: str = "/") -> HTMLResponse:
+    context = {"message": message, "back_url": back_url}
     return templates.TemplateResponse(request, "error.html", context, status_code=status_code)
 
 
 def action_error_page(request: Request, exc: ActionError) -> HTMLResponse:
-    return error_page(request, exc.status_code, exc.message)
+    return error_page(request, exc.status_code, exc.message, exc.back_url)
 
 
 def invalid_input_page(request: Request, exc: RequestValidationError) -> HTMLResponse:
