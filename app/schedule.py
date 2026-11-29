@@ -3,21 +3,26 @@
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from app.config import MISSING_ANSWER_MINUTES
 from app.dates import short_date, week_start
 from app.models import (
     DONE,
     HANDLED_STATUSES,
     IN_PROGRESS,
+    MISSED,
     OPEN_STATUSES,
+    OVERDUE,
     PENDING_STATUSES,
     PROGRESS_LABELS,
     STATUS_LABELS,
+    UNCONFIRMED,
     WORKED_STATUSES,
     Cleaner,
     Shift,
     Site,
 )
 from app.ranking import weekly_hours
+from app.workflow import is_locked
 
 
 @dataclass
@@ -26,7 +31,7 @@ class ShiftRow:
     site: Site
     cleaner: Cleaner | None
     progress: str | None = None  # IN_PROGRESS / DONE for a worked shift, by the clock
-    locked: bool = False         # started or over: nothing can be changed any more
+    locked: bool = False         # nothing can be changed any more (see workflow.is_locked)
 
     @property
     def status_label(self) -> str:
@@ -46,10 +51,19 @@ class ShiftRow:
 
 
 def shift_progress(shift: Shift, now: datetime) -> str | None:
-    """A worked shift is in progress between start and end, then done. Others have no progress."""
-    if shift.status not in WORKED_STATUSES or shift.start > now:
-        return None
-    return DONE if shift.end <= now else IN_PROGRESS
+    """How the shift stands by the clock, or None while nothing special has happened:
+    worked shifts are in progress / done, offers without an answer become overdue / unconfirmed,
+    and open shifts whose time ended without a cleaner were missed."""
+    ended = shift.end <= now
+    if shift.status in WORKED_STATUSES and shift.start <= now:
+        return DONE if ended else IN_PROGRESS
+    if shift.status in PENDING_STATUSES:
+        if ended:
+            return UNCONFIRMED
+        return OVERDUE if now >= shift.start + timedelta(minutes=MISSING_ANSWER_MINUTES) else None
+    if shift.status in OPEN_STATUSES and ended:
+        return MISSED
+    return None
 
 
 @dataclass
@@ -75,14 +89,14 @@ def build_cleaner_rows(cleaners: list[Cleaner], week_shifts: list[Shift], day: d
 def build_day_rows(
     shifts: list[Shift], sites: list[Site], cleaners: list[Cleaner], now: datetime | None = None
 ) -> list[ShiftRow]:
-    """Join each shift with its site and cleaner, ordered by start time. With `now`, shifts
-    that have started are locked and worked ones show their progress."""
+    """Join each shift with its site and cleaner, ordered by start time. With `now`, locked shifts
+    are marked (see workflow.is_locked) and each shift shows its progress by the clock."""
     sites_by_id = {s.id: s for s in sites}
     cleaners_by_id = {c.id: c for c in cleaners}
     rows = [
         ShiftRow(
             shift=s, site=sites_by_id[s.site_id], cleaner=cleaners_by_id.get(s.cleaner_id),
-            progress=shift_progress(s, now) if now else None, locked=now is not None and s.start <= now,
+            progress=shift_progress(s, now) if now else None, locked=now is not None and is_locked(s, now),
         )
         for s in shifts
     ]

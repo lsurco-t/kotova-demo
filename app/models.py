@@ -53,10 +53,19 @@ STATUS_LABELS = {
     CANCELLED: "Peruttu",
 }
 
-# Progress of a worked shift by the clock (see schedule.shift_progress).
-IN_PROGRESS = "in_progress"
-DONE = "done"
-PROGRESS_LABELS = {IN_PROGRESS: "Käynnissä", DONE: "Tehty"}
+# How a shift stands by the clock (see schedule.shift_progress).
+IN_PROGRESS = "in_progress"  # worked shift between start and end
+DONE = "done"                # worked shift that has ended
+OVERDUE = "overdue"          # offer whose shift has started, still no answer
+UNCONFIRMED = "unconfirmed"  # offer whose shift ended without an answer
+MISSED = "missed"            # open shift whose time ended without a cleaner
+PROGRESS_LABELS = {
+    IN_PROGRESS: "Käynnissä",
+    DONE: "Tehty",
+    OVERDUE: "Vastaus puuttuu",
+    UNCONFIRMED: "Vahvistamatta",
+    MISSED: "Jäi tekemättä",
+}
 
 
 @dataclass

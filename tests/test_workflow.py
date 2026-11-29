@@ -134,10 +134,24 @@ def test_cannot_mark_sick_on_a_past_day_or_twice():
     assert sickness_problem(sick, date(2026, 12, 2), today=DAY) is None  # another day is fine
 
 
-def test_started_shift_cannot_be_changed():
-    shift = make_shift(1, 1, NEEDS_REPLACEMENT, start=8)
+def test_worked_shift_cannot_be_changed_once_started():
+    shift = make_shift(1, 1, SCHEDULED, start=8)
     assert started_problem(shift, at(7, 59)) is None
     assert started_problem(shift, at(8)) == "Vuoro on jo alkanut, sitä ei voi enää muuttaa."
+
+
+def test_open_shift_can_be_changed_until_its_time_is_over():
+    shift = make_shift(1, 1, NEEDS_REPLACEMENT, start=8)  # 08:00–10:00
+    assert started_problem(shift, at(9)) is None
+    assert started_problem(shift, at(10)) == "Vuoron aika on jo ohi, sitä ei voi enää muuttaa."
+
+
+def test_started_open_shift_cannot_be_offered_at_its_own_time():
+    from app.workflow import late_offer_problem
+
+    shift = make_shift(1, 1, NEEDS_REPLACEMENT, start=8)
+    assert late_offer_problem(shift, at(7, 59)) is None
+    assert late_offer_problem(shift, at(8)) == "Vuoro on jo alkanut: siirrä se myöhemmäksi tai peru se."
 
 
 # --- offering a shift --------------------------------------------------------

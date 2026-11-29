@@ -58,7 +58,7 @@
 </div>
 
 <p class="tl-legend muted small">
-  {% for kind, label in [("scheduled", "vuoro"), ("in_progress", "käynnissä"), ("done", "tehty"), ("offered", "odottaa vastausta"), ("reassigned", "sijainen / siirretty"),
+  {% for kind, label in [("scheduled", "vuoro"), ("in_progress", "käynnissä"), ("done", "tehty"), ("offered", "odottaa vastausta"), ("overdue", "vastaus puuttuu"), ("reassigned", "sijainen / siirretty"),
                          ("needs_replacement", "tarvitsee sijaisen"), ("no_candidates", "ei sijaista"), ("ghost", "peruttu")] %}
   <span class="legend-item"><span class="legend-swatch bar-{{ kind }}"></span>{{ label }}</span>
   {% endfor %}

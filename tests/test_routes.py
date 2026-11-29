@@ -414,15 +414,44 @@ def test_past_day_is_read_only(client):
     assert "Mennyttä päivää ei voi muuttaa." in response.text
 
 
-def test_started_shifts_are_in_progress_and_cannot_be_changed(client, fake_clock):
+def test_open_shift_that_started_can_still_be_moved_or_cancelled(client, fake_clock):
     mark_matti_sick(client)
     fake_clock.now = datetime(2026, 12, 1, 6, 15)  # Matti's open 06:00 shift has started
     page = client.get("/").text
-    assert '<span class="bar bar-in_progress"' in page  # e.g. Aino's 06:00–09:00
-    assert f'href="/?day={TODAY}&shift={MORNING}"' not in page  # no longer a link
+    assert '<span class="bar bar-in_progress"' in page  # worked shifts, e.g. Aino's 06:00–09:00
+    assert f'href="/?day={TODAY}&shift={MORNING}"' in page  # still needs a decision
+    drawer = client.get(f"/?day={TODAY}&shift={MORNING}").text
+    assert "Vuoro alkoi klo 06:00 ilman tekijää" in drawer and "Tarjoa siirto" in drawer
+    response = shift_action(client, MORNING, "assign", {"cleaner_id": PEKKA})
+    assert response.status_code == 409
+    assert "Vuoro on jo alkanut: siirrä se myöhemmäksi tai peru se." in response.text
+    assert shift_action(client, MORNING, "cancel", follow_redirects=False).status_code == 303
+
+
+def test_open_shift_is_locked_once_its_time_is_over(client, fake_clock):
+    mark_matti_sick(client)
+    fake_clock.now = datetime(2026, 12, 1, 10, 30)  # Matti's 06:00–10:00 is over
+    assert '<span class="bar bar-missed"' in client.get("/").text
     response = shift_action(client, MORNING, "cancel")
     assert response.status_code == 409
-    assert "Vuoro on jo alkanut" in response.text
+    assert "Vuoron aika on jo ohi" in response.text
+
+
+def test_offer_without_answer_is_flagged_overdue_and_can_still_be_answered(client, fake_clock):
+    mark_matti_sick(client)
+    shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
+    fake_clock.now = datetime(2026, 12, 1, 15, 20)  # 15:00 shift, no answer after 15 min
+    page = client.get(f"/?day={TODAY}&shift={AFTERNOON}").text
+    assert '<a class="bar bar-overdue' in page
+    assert "Vastaus puuttuu – vuoro alkoi klo 15:00." in page
+    assert shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "yes"}).status_code == 200
+
+
+def test_moved_offer_has_a_ready_not_needed_message(client):
+    offer_move_to_pekka_and_accept(client)
+    drawer = client.get(f"/?day={TODAY}&shift={MORNING}").text
+    assert "vuoroa ei tarvita" in drawer  # ready SMS for Pekka if the client says no
+    assert "(Tikkurilan logistiikkakeskus ti 1.12. klo 08:00–12:00)" in drawer
 
 
 def test_demo_hint_offers_tomorrow_once_todays_shifts_have_started(client, fake_clock):

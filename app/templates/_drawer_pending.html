@@ -6,7 +6,7 @@
 
 <header class="drawer-head">
   <div>
-    <span class="badge badge-{{ shift.status }}">{{ row.status_label }}</span>
+    <span class="badge badge-{{ row.progress or shift.status }}">{{ row.status_label }}</span>
     <h2>{{ row.site.name }}</h2>
     <p class="muted">
       {{ shift.start.strftime('%H:%M') }}–{{ shift.end.strftime('%H:%M') }} · {{ row.site.area }}
@@ -17,6 +17,10 @@
   <a class="close" href="/?day={{ day }}" title="Sulje" aria-label="Sulje"
      hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">×</a>
 </header>
+
+{% if row.progress == "overdue" %}
+<p class="no-candidates">Vastaus puuttuu – vuoro alkoi klo {{ shift.start.strftime('%H:%M') }}. Kirjaa vastaus heti kun saat sen.</p>
+{% endif %}
 
 <ol class="progress">
   <li class="progress-done">Tarjottu siivoojalle</li>
@@ -90,6 +94,8 @@
       </form>
     </li>
   </ul>
+  <p class="muted small">Jos asiakas ei hyväksy uutta aikaa, kerro siivoojalle, ettei vuoroa tarvita:</p>
+  {{ message_box(shift_detail.not_needed_draft) }}
 </section>
 {% endif %}
 

@@ -19,6 +19,7 @@ from app.escalation import (
     cancellation_draft,
     cleaner_offer_draft,
     earliest_start,
+    not_needed_draft,
     reschedule_draft,
     suggest_time_slots,
     time_range,
@@ -43,6 +44,7 @@ from app.workflow import (
     answer_problem,
     cancellation_problem,
     client_answer_problem,
+    late_offer_problem,
     name_of,
     offer_problem,
     original_time_passed,
@@ -85,6 +87,7 @@ class ShiftDetail:
     result: RankingResult
     suggestions: list[TimeSuggestion]  # only filled when nobody can take the shift as is
     cancellation: MessageDraft         # email to the client if the shift is cancelled
+    started: bool                      # start has passed: only moving to later or cancelling is left
 
 
 @dataclass
@@ -97,6 +100,7 @@ class PendingDetail:
     original_time: str
     cleaner_draft: MessageDraft  # SMS offer to the replacement
     client_draft: MessageDraft   # email about the new time, used while waiting for the client
+    not_needed_draft: MessageDraft  # SMS to the replacement if the client says no
     original_passed: bool        # the original time is over: the client can no longer get it back
 
 
@@ -261,11 +265,12 @@ def shift_detail(
         return pending_detail(row, cleaners, now)
     shift, site = row.shift, row.site
     result = find_replacement_candidates(shift, site, cleaners, week_shifts)
-    if result.has_candidates:
+    started = shift.start <= now
+    if result.has_candidates and not started:
         suggestions = []
     else:
         suggestions = suggest_time_slots(shift, site, cleaners, week_shifts, earliest_start(now))
-    return ShiftDetail(row, result, suggestions, cancellation_draft(shift, site))
+    return ShiftDetail(row, result, suggestions, cancellation_draft(shift, site), started)
 
 
 def pending_detail(row: ShiftRow, cleaners: list[Cleaner], now: datetime) -> PendingDetail:
@@ -278,6 +283,7 @@ def pending_detail(row: ShiftRow, cleaners: list[Cleaner], now: datetime) -> Pen
         original_time=time_range(original_start, original_end),
         cleaner_draft=cleaner_offer_draft(shift, site, row.cleaner.name if row.cleaner else ""),
         client_draft=reschedule_draft(original, site, shift.start, shift.end),
+        not_needed_draft=not_needed_draft(shift, site, row.cleaner.name if row.cleaner else ""),
         original_passed=original_time_passed(shift, now),
     )
 
@@ -294,6 +300,7 @@ def offer_shift(
     if new_start:
         raise_if(reschedule_problem(shift, new_start, new_cleaner, shifts, earliest_start(clock.local_now())))
     else:
+        raise_if(late_offer_problem(shift, clock.local_now()))
         raise_if(offer_problem(shift, new_cleaner, shifts))
     cleaners, sites = db.load_cleaners(engine), db.load_sites(engine)
     plan = plan_offer(shift, new_cleaner, cleaners, sites, shifts, new_start=new_start)

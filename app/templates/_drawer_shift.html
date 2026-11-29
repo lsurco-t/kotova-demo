@@ -15,7 +15,7 @@
 
 <header class="drawer-head">
   <div>
-    <span class="badge badge-{{ shift.status }}">{{ row.status_label }}</span>
+    <span class="badge badge-{{ row.progress or shift.status }}">{{ row.status_label }}</span>
     <h2>{{ row.site.name }}</h2>
     <p class="muted">
       {{ shift.start.strftime('%H:%M') }}–{{ shift.end.strftime('%H:%M') }} · {{ row.site.area }}
@@ -27,7 +27,11 @@
      hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">×</a>
 </header>
 
-{% if result.has_candidates %}
+{% if shift_detail.started %}
+  <p class="no-candidates">Vuoro alkoi klo {{ shift.start.strftime('%H:%M') }} ilman tekijää. Siirrä se myöhemmäksi tai peru se.</p>
+{% endif %}
+
+{% if result.has_candidates and not shift_detail.started %}
   {% set best = result.candidates[0] %}
   <section class="recommended">
     <h3 class="section-label">Suositeltu sijainen</h3>
@@ -68,7 +72,7 @@
   {% endif %}
 
 {% else %}
-  <p class="no-candidates">Kukaan ei voi ottaa vuoroa klo {{ shift.start.strftime('%H:%M') }}–{{ shift.end.strftime('%H:%M') }}.</p>
+  {% if not shift_detail.started %}<p class="no-candidates">Kukaan ei voi ottaa vuoroa klo {{ shift.start.strftime('%H:%M') }}–{{ shift.end.strftime('%H:%M') }}.</p>{% endif %}
 
   {% if shift_detail.suggestions %}
   {% set first = shift_detail.suggestions[0] %}

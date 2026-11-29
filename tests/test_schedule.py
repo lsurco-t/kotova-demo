@@ -1,6 +1,19 @@
 from datetime import date, datetime
 
-from app.models import CANCELLED, DONE, IN_PROGRESS, NEEDS_REPLACEMENT, NO_CANDIDATES, Cleaner, Shift, Site
+from app.models import (
+    CANCELLED,
+    DONE,
+    IN_PROGRESS,
+    MISSED,
+    NEEDS_REPLACEMENT,
+    NO_CANDIDATES,
+    OFFERED,
+    OVERDUE,
+    UNCONFIRMED,
+    Cleaner,
+    Shift,
+    Site,
+)
 from app.schedule import (
     build_cleaner_rows,
     build_day_rows,
@@ -16,8 +29,8 @@ SITES = [Site(1, "B-kohde", "Espoo", "Espoo"), Site(2, "A-kohde", "Vantaa", "Van
 CLEANERS = [Cleaner(1, "Matti", "Vantaa")]
 
 
-def at(hour: int) -> datetime:
-    return datetime(2026, 12, 1, hour)
+def at(hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, 1, hour, minute)
 
 
 def test_rows_are_sorted_by_start_time_then_site_name():
@@ -106,16 +119,27 @@ def test_worked_shift_is_in_progress_between_start_and_end_then_done():
     assert shift_progress(shift, at(10)) == DONE
 
 
-def test_open_or_cancelled_shift_has_no_progress():
-    assert shift_progress(Shift(1, 1, 1, at(8), at(10), status=NEEDS_REPLACEMENT), at(11)) is None
+def test_open_shift_is_missed_only_once_its_time_is_over():
+    open_shift = Shift(1, 1, 1, at(8), at(10), status=NEEDS_REPLACEMENT)
+    assert shift_progress(open_shift, at(9)) is None
+    assert shift_progress(open_shift, at(10)) == MISSED
     assert shift_progress(Shift(1, 1, 1, at(8), at(10), status=CANCELLED), at(11)) is None
 
 
-def test_started_shift_is_locked_and_no_longer_needs_attention():
-    shifts = [Shift(1, 1, 1, at(8), at(10), status=NEEDS_REPLACEMENT), Shift(2, 1, 1, at(12), at(13))]
-    started, later = build_day_rows(shifts, SITES, CLEANERS, now=at(9))
-    assert started.locked and not started.needs_attention
-    assert not later.locked
+def test_offer_without_answer_becomes_overdue_then_unconfirmed():
+    offered = Shift(1, 1, 1, at(8), at(10), status=OFFERED)
+    assert shift_progress(offered, at(8, 14)) is None    # within the 15 min grace
+    assert shift_progress(offered, at(8, 15)) == OVERDUE
+    assert shift_progress(offered, at(10)) == UNCONFIRMED
+
+
+def test_worked_shift_locks_at_start_but_open_shift_only_at_end():
+    shifts = [Shift(1, 1, 1, at(8), at(10), status=NEEDS_REPLACEMENT), Shift(2, 1, 1, at(8), at(13))]
+    open_row, worked_row = build_day_rows(shifts, SITES, CLEANERS, now=at(9))
+    assert not open_row.locked and open_row.needs_attention  # can still be moved or cancelled
+    assert worked_row.locked
+    open_row = build_day_rows(shifts[:1], SITES, CLEANERS, now=at(10))[0]
+    assert open_row.locked and not open_row.needs_attention
 
 
 def test_row_label_shows_progress_once_started():

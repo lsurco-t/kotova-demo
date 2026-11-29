@@ -115,10 +115,21 @@ def cancellation_subject(shift: Shift, site: Site) -> str:
 def cleaner_offer_message(shift: Shift, site: Site, cleaner_name: str) -> str:
     """Offer to the replacement, e.g. as a text message."""
     first_name = cleaner_name.split()[0]
+    # A moved time still needs the client's OK: say so, so a later "not needed" is no surprise.
+    pending_client = " Aika on uusi, joten vahvistan sen vielä asiakkaan kanssa." if shift.is_moved else ""
     return (
         f"Hei {first_name},\n\nvoisitko ottaa vuoron {short_date(shift.start.date())}: {site.name} "
-        f"({site.area}) klo {time_range(shift.start, shift.end)}? Vuoron tekijä on sairastunut.\n\n"
-        f"Vastaathan mahdollisimman pian. Kiitos!"
+        f"({site.area}) klo {time_range(shift.start, shift.end)}? Vuoron tekijä on sairastunut."
+        f"{pending_client}\n\nVastaathan mahdollisimman pian. Kiitos!"
+    )
+
+
+def not_needed_message(shift: Shift, site: Site, cleaner_name: str) -> str:
+    """To the replacement who said yes to a new time that the client then did not accept."""
+    first_name = cleaner_name.split()[0]
+    return (
+        f"Hei {first_name},\n\nasiakas ei hyväksynyt uutta aikaa ({site.name} {day_and_time(shift)}), "
+        f"joten vuoroa ei tarvita. Kiitos, että lupauduit!"
     )
 
 
@@ -126,6 +137,10 @@ def cleaner_offer_message(shift: Shift, site: Site, cleaner_name: str) -> str:
 
 def cleaner_offer_draft(shift: Shift, site: Site, cleaner_name: str) -> MessageDraft:
     return sms_draft(cleaner_name, cleaner_offer_message(shift, site, cleaner_name))
+
+
+def not_needed_draft(shift: Shift, site: Site, cleaner_name: str) -> MessageDraft:
+    return sms_draft(cleaner_name, not_needed_message(shift, site, cleaner_name))
 
 
 def reschedule_draft(original: Shift, site: Site, new_start: datetime, new_end: datetime) -> MessageDraft:

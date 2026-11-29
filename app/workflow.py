@@ -67,10 +67,27 @@ def stale_problem(shift: Shift, seen_version: int) -> str | None:
     return None
 
 
+def is_locked(shift: Shift, now: datetime) -> bool:
+    """A worked shift is history once it starts. An open or waiting shift still needs a decision
+    (a late answer, a move to later, a cancellation), so it stays changeable until its time is over."""
+    if shift.status in OPEN_STATUSES or shift.status in PENDING_STATUSES:
+        return shift.end <= now
+    return shift.start <= now
+
+
 def started_problem(shift: Shift, now: datetime) -> str | None:
-    """A shift that has started (or is over) is history: it cannot be changed any more."""
+    """Locked shifts (see is_locked) cannot be changed any more."""
+    if not is_locked(shift, now):
+        return None
+    if shift.status in OPEN_STATUSES or shift.status in PENDING_STATUSES:
+        return "Vuoron aika on jo ohi, sitä ei voi enää muuttaa."
+    return "Vuoro on jo alkanut, sitä ei voi enää muuttaa."
+
+
+def late_offer_problem(shift: Shift, now: datetime) -> str | None:
+    """An open shift whose start has passed can be moved to later or cancelled, not offered as is."""
     if shift.start <= now:
-        return "Vuoro on jo alkanut, sitä ei voi enää muuttaa."
+        return "Vuoro on jo alkanut: siirrä se myöhemmäksi tai peru se."
     return None
 
 

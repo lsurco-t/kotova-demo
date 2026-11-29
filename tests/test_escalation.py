@@ -3,8 +3,10 @@ from datetime import date, datetime
 from app import seed
 from app.escalation import (
     cancellation_message,
+    cleaner_offer_message,
     earliest_start,
     moved_shift,
+    not_needed_message,
     possible_start_times,
     reschedule_message,
     suggest_time_slots,
@@ -108,3 +110,16 @@ def test_reschedule_message_has_old_and_new_time():
 def test_cancellation_message_has_site_and_time():
     message = cancellation_message(open_shift(8), SITE)
     assert "Kohde" in message and "perumaan" in message and "08:00–10:00" in message
+
+
+def test_offer_for_a_moved_shift_says_the_client_still_has_to_agree():
+    same_time = cleaner_offer_message(open_shift(8), SITE, "Pekka Heikkinen")
+    moved = Shift(1, 1, 7, at(10), at(12), original_start=at(8), original_end=at(10))
+    assert "vahvistan sen vielä asiakkaan kanssa" not in same_time
+    assert "vahvistan sen vielä asiakkaan kanssa" in cleaner_offer_message(moved, SITE, "Pekka Heikkinen")
+
+
+def test_not_needed_message_names_the_shift_and_thanks_the_cleaner():
+    message = not_needed_message(open_shift(8), SITE, "Pekka Heikkinen")
+    assert message.startswith("Hei Pekka,")
+    assert "Kohde ti 1.12. klo 08:00–10:00" in message and "vuoroa ei tarvita" in message
