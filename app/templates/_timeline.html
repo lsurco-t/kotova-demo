@@ -3,6 +3,14 @@
 {{ bar.row.site.name }} {{ bar.row.shift.start.strftime('%H:%M') }}–{{ bar.row.shift.end.strftime('%H:%M') }} · {{ bar.row.status_label }}
 {%- endmacro %}
 
+{# Two lines inside a bar: site, then time and area. Short bars cut both with "…". #}
+{% macro bar_text(bar) -%}
+<span class="bar-text">
+  <span class="bar-site">{{ bar.row.site.name }}</span>
+  <span class="bar-meta">{{ bar.row.shift.start.strftime('%H:%M') }}–{{ bar.row.shift.end.strftime('%H:%M') }} · {{ bar.row.site.area }}</span>
+</span>
+{%- endmacro %}
+
 <div class="timeline">
   {# Hour scale #}
   <div class="tl-row tl-scale">
@@ -36,10 +44,10 @@
         {% if bar.row.needs_attention %}
         <a class="bar bar-{{ bar.kind }} {% if selected and selected.shift.id == bar.row.shift.id %}bar-selected{% endif %}"
            style="left: {{ bar.left }}%; width: {{ bar.width }}%"
-           href="/?shift={{ bar.row.shift.id }}" title="{{ bar_label(bar) }} – avaa"><span>{{ bar.row.site.name }}</span></a>
+           href="/?shift={{ bar.row.shift.id }}" title="{{ bar_label(bar) }} – avaa">{{ bar_text(bar) }}</a>
         {% else %}
         <span class="bar bar-{{ bar.kind }}" style="left: {{ bar.left }}%; width: {{ bar.width }}%"
-              title="{{ bar_label(bar) }}"><span>{{ bar.row.site.name }}</span></span>
+              title="{{ bar_label(bar) }}">{{ bar_text(bar) }}</span>
         {% endif %}
         {% endfor %}
       </div>

@@ -31,6 +31,12 @@ def test_front_page_shows_timeline_without_drawer(client):
     assert 'class="drawer"' not in page
 
 
+def test_timeline_bars_show_time_and_area_under_the_site(client):
+    page = client.get("/").text
+    assert '<span class="bar-site">Tikkurilan logistiikkakeskus</span>' in page
+    assert '<span class="bar-meta">06:00–10:00 · Vantaa</span>' in page
+
+
 def test_front_page_shows_guide_and_quick_demo_button(client):
     page = client.get("/").text
     assert "Kokeile: Matti Virtanen soitti aamulla sairaaksi." in page
