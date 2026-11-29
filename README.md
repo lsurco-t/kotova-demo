@@ -320,6 +320,9 @@ exception can still be shown on purpose and the tests stay repeatable.
 - **Two weeks of fixed demo data.** No planning tools: shifts cannot be created or edited, there are no
   weekend shifts, and the data reloads when a new week starts. Sick leave is marked one day at a time and
   cannot be undone except by resetting the demo.
+- **A very late "no" to a moved shift.** If the replacement declines only after the shift's *original*
+  time is over, the shift goes back to that time and shows as "Jäi tekemättä", even if the new time is
+  still ahead. Keeping the new time would need its own client confirmation step.
 - **The page changes data on a visit.** The weekly rollover runs on the first request of a new week,
   including a plain page load. A real system would plan weeks ahead instead of reloading demo data.
 - **Small screens.** On a phone the timeline still scrolls sideways (with names pinned). With many
