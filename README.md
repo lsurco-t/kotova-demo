@@ -193,10 +193,11 @@ so the supervisor can see *why* someone is suggested, not just a number.
 - **Weekly hours are calculated, not stored.** Hours = the cleaner's planned shifts that week
   (Monday–Sunday) that they will actually work. Nothing to keep in sync when shifts move. Ranking always
   gets the whole week, so taking a Tuesday shift counts against the same week's limit.
-- **Sickness is per day.** Marking someone sick affects only that day's shifts that have not started;
-  a shift in progress stays as it is. If the sick cleaner had only been *offered* a shift (no answer
-  yet), the offer is undone: the shift goes back to its original cleaner and time, because the client
-  never agreed to a new time.
+- **Sickness is per day.** Marking someone sick affects only that day's shifts that are not locked: a
+  shift they are already working stays as it is. If the sick cleaner had only been *offered* a shift
+  and not answered (even if the shift has already started), the offer is undone: the shift goes back to
+  its original cleaner and time, because the client never agreed to a new time and a sick cleaner must
+  not be able to confirm it later.
 - **The real clock, with a demo that still works at any hour.** Locked shifts (see above) are checked
   again on the server, not only hidden in the UI, and suggested new times start at least an hour after
   "now". Because the data covers two weeks and the guide picks the next day where Matti's shifts are
@@ -218,8 +219,9 @@ so the supervisor can see *why* someone is suggested, not just a number.
     pattern number), so an id always means the same shift on the same day: a form from last week's page
     gets "Vuoroa ei löytynyt" instead of acting on another day's shift. Every action checks for a new
     week before it reads anything.
-- **Only the demo period can be opened.** `?day=` outside the two demo weeks gets a clear 404 page
-  (this also stops far-off dates like 9999-12-31 from overflowing the date maths).
+- **Input is checked at the edge.** `?day=` outside the two demo weeks gets a clear 404 page (this also
+  stops far-off dates like 9999-12-31 from overflowing the date maths), and ids or versions too big for
+  a database integer get the 400 page instead of a database error.
 
 ## Testing
 
@@ -228,7 +230,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-212 tests:
+215 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
@@ -250,9 +252,9 @@ so the supervisor can see *why* someone is suggested, not just a number.
   loading, shift versions and the revision check, rolling over to a new week, two resets at once.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) on a fixed
   test clock (Tuesday 05:30), then moving the clock to check started shifts, past days and the new-week
-  rollover (also when the first request of the week is an action). Error cases (unknown ids, invalid
-  input, bad time, assigning an excluded cleaner, days outside the demo, a form from last week's page)
-  on a temporary database.
+  rollover (also when the first request of the week is an action). Error cases (unknown ids, ids too big
+  for the database, invalid input, bad time, assigning an excluded cleaner, days outside the demo, a
+  form from last week's page, a sick replacement trying to confirm) on a temporary database.
   Also concurrency: an answer from an outdated tab, a double submit, and a simulated race where
   another save lands while an action is deciding (nothing is written).
 
