@@ -7,8 +7,8 @@ All data is invented. The UI is in Finnish, the code in English.
 
 ## The problem
 
-A cleaner calls in sick, often early in the morning or the evening before. The supervisor has to find a replacement fast,
-often by going through spreadsheets and calling people one by one.
+A cleaner calls in sick, often early in the morning or the evening before. The supervisor has to find
+a replacement fast, often by going through spreadsheets and calling people one by one.
 
 This demo helps the **supervisor**. Mark a cleaner as sick and the app:
 
@@ -76,7 +76,8 @@ docker build -t kotova-demo .
 docker run --rm -p 8000:8000 kotova-demo
 ```
 
-Configuration is one environment variable (see `.env.example`):
+Configuration is through environment variables (`DATABASE_URL` is in `.env.example`; `PORT` is set by
+the Dockerfile and can be overridden by the host):
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -181,7 +182,9 @@ so the supervisor can see *why* someone is suggested, not just a number.
   (Monday–Sunday) that they will actually work. Nothing to keep in sync when shifts move. Ranking always
   gets the whole week, so taking a Tuesday shift counts against the same week's limit.
 - **Sickness is per day.** Marking someone sick affects only that day's shifts that have not started;
-  a shift in progress stays as it is.
+  a shift in progress stays as it is. If the sick cleaner had only been *offered* a shift (no answer
+  yet), the offer is undone: the shift goes back to its original cleaner and time, because the client
+  never agreed to a new time.
 - **The real clock, with a demo that still works at any hour.** Started shifts are locked (checked
   again on the server, not only hidden in the UI), and suggested new times start at least an hour after
   "now". Because the data covers two weeks and the guide picks the next day where Matti's shifts are
@@ -197,6 +200,14 @@ so the supervisor can see *why* someone is suggested, not just a number.
     (`UPDATE app_state SET revision = revision + 1 WHERE revision = :seen`). This also covers two
     supervisors offering two overlapping shifts to the same cleaner at once. It is optimistic locking:
     no locks are held while the page is open.
+  - *Resets and new weeks:* **Nollaa demo** and the weekly rollover replace the data in one transaction
+    that claims the revision the same way, so two requests arriving together at the start of a week
+    reload it once, not twice. Shift ids come from the calendar date (days since 1.1.2000 × 100 + the
+    pattern number), so an id always means the same shift on the same day: a form from last week's page
+    gets "Vuoroa ei löytynyt" instead of acting on another day's shift. Every action checks for a new
+    week before it reads anything.
+- **Only the demo period can be opened.** `?day=` outside the two demo weeks gets a clear 404 page
+  (this also stops far-off dates like 9999-12-31 from overflowing the date maths).
 
 ## Testing
 
@@ -205,27 +216,29 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-193 tests:
+204 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
   plus the two demo scenarios from the seed data.
 - `test_workflow.py`: affected shifts, "no candidates" status, rechecking other open shifts after
   a change, server-side eligibility check for offering and moving, every cleaner and client answer
-  (yes, no, original time, cancel), cancelling, log texts.
+  (yes, no, original time, cancel), cancelling, log texts. Edge cases: sickness of a cleaner who has a
+  pending offer, and asking for an original time that has already passed.
 - `test_escalation.py`: time suggestions (nearest first, inside the working day, never before "now" + notice, one per cleaner,
   none when nobody is ever free) and client messages.
 - `test_contact.py`: `sms:` and `mailto:` links (encoding, no phone number, edited text replaces the body).
 - `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts), the "now"
   line, in-progress and done colours.
 - `test_schedule.py`, `test_dates.py`: view rows and totals, locking started shifts, week tabs, which
-  day the demo hint offers, Finnish date texts.
-- `test_db.py`, `test_clock.py`: two weeks of seed data, sick days, saving and loading, shift versions
-  and the revision check, rolling over to a new week.
+  day the demo hint offers, Finnish date and log time texts.
+- `test_db.py`, `test_clock.py`: two weeks of seed data, date-based shift ids, sick days, saving and
+  loading, shift versions and the revision check, rolling over to a new week, two resets at once.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) on a fixed
   test clock (Tuesday 05:30), then moving the clock to check started shifts, past days and the new-week
-  rollover. Error cases (unknown ids, invalid input, bad time, assigning an excluded cleaner) on a
-  temporary database.
+  rollover (also when the first request of the week is an action). Error cases (unknown ids, invalid
+  input, bad time, assigning an excluded cleaner, days outside the demo, a form from last week's page)
+  on a temporary database.
   Also concurrency: an answer from an outdated tab, a double submit, and a simulated race where
   another save lands while an action is deciding (nothing is written).
 
@@ -273,6 +286,11 @@ that case is covered by the tests:
 - **Two weeks of fixed demo data.** No planning tools: shifts cannot be created or edited, there are no
   weekend shifts, and the data reloads when a new week starts. Sick leave is marked one day at a time and
   cannot be undone except by resetting the demo.
+- **Late answers.** If a replacement says no after the shift's original start time has passed, the
+  shift stays open in the past as a missed shift (it cannot be changed any more). A real system would
+  offer a later time or a cancellation message at that point.
+- **The page changes data on a visit.** The weekly rollover runs on the first request of a new week,
+  including a plain page load. A real system would plan weeks ahead instead of reloading demo data.
 - **Small screens.** On a phone the timeline still scrolls sideways (with names pinned). With many
   cleaners, a phone-first list of open shifts would be the next step.
 - **No live updates.** Another supervisor's change shows up after a reload (or as a clear error when
