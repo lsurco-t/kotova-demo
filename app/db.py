@@ -22,6 +22,7 @@ from sqlalchemy import (
     String,
     Table,
     create_engine,
+    delete,
     func,
     insert,
     inspect,
@@ -156,13 +157,21 @@ def schema_is_current(engine: Engine) -> bool:
     )
 
 
-def reset_demo_data(engine: Engine, today: date) -> None:
-    """Drop everything and load fresh fake data from this week's Monday. The revision keeps
-    counting up, so an action that read the data before the reset cannot be saved after it."""
-    next_revision = load_revision(engine) + 1
-    metadata.drop_all(engine)
-    metadata.create_all(engine)
-    insert_seed_data(engine, week_start(today), revision=next_revision)
+def replace_demo_data(engine: Engine, today: date, revision: int, created_at: datetime, message: str) -> None:
+    """Replace all data with fresh fake data from this week's Monday, in one transaction.
+
+    Like save_plan it claims `revision` first: of two resets (or week rollovers) at the same moment,
+    only one goes through and the other raises ConcurrentChangeError. The revision keeps counting
+    up, so an action that read the data before the reset cannot be saved after it.
+    """
+    with engine.begin() as conn:
+        claim_revision(conn, revision)
+        for table in (shifts_table, cleaners_table, sites_table, log_table):  # shifts first: foreign keys
+            conn.execute(delete(table))
+        state = update(app_state_table).where(app_state_table.c.id == 1)
+        conn.execute(state.values(week_start=week_start(today)))
+        insert_seed_rows(conn, week_start(today))
+        conn.execute(insert(log_table).values(created_at=created_at, message=message))
 
 
 def data_is_from_an_old_week(engine: Engine, today: date) -> bool:
@@ -175,12 +184,16 @@ def is_empty(engine: Engine) -> bool:
         return conn.scalar(select(func.count()).select_from(cleaners_table)) == 0
 
 
-def insert_seed_data(engine: Engine, first_monday: date, revision: int = 1) -> None:
+def insert_seed_data(engine: Engine, first_monday: date) -> None:
     with engine.begin() as conn:
-        conn.execute(insert(app_state_table).values(id=1, revision=revision, week_start=first_monday))
-        conn.execute(insert(cleaners_table), [cleaner_to_row(c) for c in seed.make_cleaners()])
-        conn.execute(insert(sites_table), [site_to_row(s) for s in seed.make_sites()])
-        conn.execute(insert(shifts_table), [shift_to_row(s) for s in seed.make_shifts(first_monday)])
+        conn.execute(insert(app_state_table).values(id=1, revision=1, week_start=first_monday))
+        insert_seed_rows(conn, first_monday)
+
+
+def insert_seed_rows(conn: Connection, first_monday: date) -> None:
+    conn.execute(insert(cleaners_table), [cleaner_to_row(c) for c in seed.make_cleaners()])
+    conn.execute(insert(sites_table), [site_to_row(s) for s in seed.make_sites()])
+    conn.execute(insert(shifts_table), [shift_to_row(s) for s in seed.make_shifts(first_monday)])
 
 
 # --- row <-> dataclass conversion ---------------------------------------
@@ -318,11 +331,6 @@ def update_statuses(conn: Connection, status_by_shift: dict[int, str]) -> None:
         conn.execute(update(shifts_table).where(shifts_table.c.id == shift_id).values(status=status))
 
 
-def add_log(engine: Engine, created_at: datetime, message: str) -> None:
-    with engine.begin() as conn:
-        conn.execute(insert(log_table).values(created_at=created_at, message=message))
-
-
 def save_plan(engine: Engine, plan: Plan, created_at: datetime, revision: int) -> None:
     """Save everything a workflow step decided, all or nothing.
 
@@ -333,8 +341,8 @@ def save_plan(engine: Engine, plan: Plan, created_at: datetime, revision: int) -
         claim_revision(conn, revision)
         if plan.sick_cleaner_id is not None and plan.sick_day is not None:
             add_sick_day(conn, plan.sick_cleaner_id, plan.sick_day)
-        if plan.updated_shift is not None:
-            save_shift(conn, plan.updated_shift)
+        for shift in plan.updated_shifts:
+            save_shift(conn, shift)
         update_statuses(conn, plan.statuses)
         bump_versions(conn, changed_shift_ids(plan))
         conn.execute(insert(log_table).values(created_at=created_at, message=plan.message))
@@ -359,10 +367,7 @@ def add_sick_day(conn: Connection, cleaner_id: int, day: date) -> None:
 
 
 def changed_shift_ids(plan: Plan) -> set[int]:
-    ids = set(plan.statuses)
-    if plan.updated_shift is not None:
-        ids.add(plan.updated_shift.id)
-    return ids
+    return set(plan.statuses) | {s.id for s in plan.updated_shifts}
 
 
 def bump_versions(conn: Connection, shift_ids: set[int]) -> None:

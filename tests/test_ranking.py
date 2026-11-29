@@ -202,7 +202,7 @@ MONDAY = date(2026, 11, 30)
 
 
 def rank_seed_shift_with_matti_sick(shift_id: int):
-    """Rank a seed shift of Tuesday (ids 1xx) with Matti sick that day, against the whole week."""
+    """Rank a seed shift of Tuesday with Matti sick that day, against the whole week."""
     cleaners = seed.make_cleaners()
     cleaners[0].sick_days = {DAY}
     sites = {s.id: s for s in seed.make_sites()}
@@ -212,11 +212,11 @@ def rank_seed_shift_with_matti_sick(shift_id: int):
 
 
 def test_seed_matti_morning_shift_has_no_candidates():
-    assert not rank_seed_shift_with_matti_sick(101).has_candidates
+    assert not rank_seed_shift_with_matti_sick(seed.shift_id(DAY, 1)).has_candidates
 
 
 def test_seed_matti_afternoon_shift_ranks_and_excludes():
-    result = rank_seed_shift_with_matti_sick(110)
+    result = rank_seed_shift_with_matti_sick(seed.shift_id(DAY, 10))
     excluded = {e.cleaner.name: e.reason for e in result.excluded}
     assert "viikkotunnit" in excluded["Mikko Hämäläinen"]
     assert "viikkotunnit" in excluded["Elina Lehtonen"]

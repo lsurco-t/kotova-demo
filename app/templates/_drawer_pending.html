@@ -65,6 +65,7 @@
     <button class="btn btn-primary-wide" type="submit">Asiakas hyväksyi uuden ajan</button>
   </form>
   <ul class="option-list">
+    {% if not shift_detail.original_passed %}
     <li>
       <div>
         <strong>Asiakas haluaa alkuperäisen ajan</strong>
@@ -76,9 +77,10 @@
         <button class="btn btn-small" type="submit">Palauta</button>
       </form>
     </li>
+    {% endif %}
     <li>
       <div>
-        <strong>Asiakas ei halua siivousta tänään</strong>
+        <strong>Asiakas ei halua siivousta tälle päivälle</strong>
         <span class="muted small">Vuoro perutaan, {{ row.cleaner.name.split()[0] }} vapautuu.</span>
       </div>
       <form method="post" action="/shifts/{{ shift.id }}/client-answer">

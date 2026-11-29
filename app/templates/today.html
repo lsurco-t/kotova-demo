@@ -52,16 +52,16 @@
 <details class="logbar">
   <summary>
     {% if log %}
-    <span class="log-time">{{ log[0].created_at.strftime('%H:%M') }}</span>
-    <span class="log-latest">{{ log[0].message }}</span>
+    <span class="log-time">{{ log[0][0] }}</span>
+    <span class="log-latest">{{ log[0][1] }}</span>
     {% else %}
     <span class="log-latest muted">Ei muutoksia vielä.</span>
     {% endif %}
     <span class="log-toggle">Loki ({{ log | length }})</span>
   </summary>
   <ol class="log">
-    {% for entry in log %}
-    <li><span class="log-time">{{ entry.created_at.strftime('%H:%M') }}</span> {{ entry.message }}</li>
+    {% for time, message in log %}
+    <li><span class="log-time">{{ time }}</span> {{ message }}</li>
     {% endfor %}
   </ol>
 </details>

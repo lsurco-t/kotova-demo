@@ -88,7 +88,7 @@ def test_no_suggestions_when_nobody_is_ever_free():
 def test_seed_morning_shift_gets_three_suggestions_sorted_by_time():
     cleaners, sites = seed.make_cleaners(), seed.make_sites()
     week = [s for s in seed.make_shifts(date(2026, 11, 30)) if s.start < datetime(2026, 12, 7)]
-    morning = next(s for s in week if s.id == 101)  # Matti's Tuesday 06:00 shift
+    morning = next(s for s in week if s.id == seed.shift_id(date(2026, 12, 1), 1))  # Matti, Tue 06:00
     cleaners[0].sick_days = {morning.start.date()}
     morning.status = NEEDS_REPLACEMENT
     now = morning.start.replace(hour=5, minute=30)

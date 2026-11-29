@@ -28,3 +28,12 @@ def test_relative_day_names_today_and_tomorrow():
 def test_day_bounds_cover_whole_days():
     start, end = day_bounds(TUESDAY, 7)
     assert (start.isoformat(), end.isoformat()) == ("2026-12-01T00:00:00", "2026-12-08T00:00:00")
+
+
+def test_log_time_adds_the_day_for_other_days():
+    from datetime import datetime
+
+    from app.dates import log_time
+
+    assert log_time(datetime(2026, 12, 1, 16, 48), TUESDAY) == "16:48"
+    assert log_time(datetime(2026, 11, 29, 16, 48), TUESDAY) == "su 29.11. 16:48"

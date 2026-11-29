@@ -127,4 +127,4 @@ class Plan:
     message: str                          # log text
     sick_cleaner_id: int | None = None    # cleaner to mark sick ...
     sick_day: date | None = None          # ... on this day
-    updated_shift: Shift | None = None    # shift with new cleaner and/or time
+    updated_shifts: list[Shift] = field(default_factory=list)  # shifts with a new cleaner and/or time

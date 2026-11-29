@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -9,6 +9,7 @@ from app.models import NO_CANDIDATES, OFFERED, Plan
 TODAY = date(2026, 12, 1)    # a Tuesday
 MONDAY = date(2026, 11, 30)  # the demo data starts from this week's Monday
 SHIFTS_PER_DAY = len(seed.DAY_PATTERN)
+FIRST, SECOND = seed.shift_id(MONDAY, 1), seed.shift_id(MONDAY, 2)
 
 
 def fresh_engine(database_url: str):
@@ -57,7 +58,7 @@ def test_seed_covers_two_weeks_of_weekdays(database_url: str):
 def test_sick_day_is_saved_for_that_day_only(database_url: str):
     engine = fresh_engine(database_url)
     plan = Plan(statuses={}, message="sairas", sick_cleaner_id=1, sick_day=TODAY)
-    db.save_plan(engine, plan, db.load_shift(engine, 1).start, db.load_revision(engine))
+    db.save_plan(engine, plan, db.load_shift(engine, FIRST).start, db.load_revision(engine))
     assert db.load_cleaner(engine, 1).sick_days == {TODAY}
 
 
@@ -93,15 +94,15 @@ def test_database_description_for_sqlite_file():
 
 def test_offer_details_survive_save_and_load(database_url: str):
     engine = fresh_engine(database_url)
-    shift = db.load_shift(engine, 1)
+    shift = db.load_shift(engine, FIRST)
     offered = replace(
         shift, cleaner_id=7, start=shift.start + timedelta(hours=2), end=shift.end + timedelta(hours=2),
         original_cleaner_id=1, original_start=shift.start, original_end=shift.end,
         declined_cleaner_ids={2, 4},
     )
-    plan = Plan(statuses={1: OFFERED}, message="test", updated_shift=offered)
+    plan = Plan(statuses={FIRST: OFFERED}, message="test", updated_shifts=[offered])
     db.save_plan(engine, plan, shift.start, db.load_revision(engine))
-    loaded = db.load_shift(engine, 1)
+    loaded = db.load_shift(engine, FIRST)
     assert loaded == replace(offered, status=OFFERED, version=shift.version + 1)
     assert loaded.is_moved
 
@@ -110,27 +111,27 @@ def test_offer_details_survive_save_and_load(database_url: str):
 
 def test_save_bumps_version_of_changed_shifts_only(database_url: str):
     engine = fresh_engine(database_url)
-    plan = Plan(statuses={1: NO_CANDIDATES}, message="test")
-    db.save_plan(engine, plan, db.load_shift(engine, 1).start, db.load_revision(engine))
-    assert db.load_shift(engine, 1).version == 2
-    assert db.load_shift(engine, 2).version == 1
+    plan = Plan(statuses={FIRST: NO_CANDIDATES}, message="test")
+    db.save_plan(engine, plan, db.load_shift(engine, FIRST).start, db.load_revision(engine))
+    assert db.load_shift(engine, FIRST).version == 2
+    assert db.load_shift(engine, SECOND).version == 1
 
 
 def test_save_with_old_revision_is_rejected_and_writes_nothing(database_url: str):
     engine = fresh_engine(database_url)
     seen = db.load_revision(engine)
-    now = db.load_shift(engine, 1).start
-    db.save_plan(engine, Plan(statuses={2: NO_CANDIDATES}, message="first"), now, seen)  # someone else
+    now = db.load_shift(engine, FIRST).start
+    db.save_plan(engine, Plan(statuses={SECOND: NO_CANDIDATES}, message="first"), now, seen)  # someone else
     with pytest.raises(db.ConcurrentChangeError):
-        db.save_plan(engine, Plan(statuses={1: NO_CANDIDATES}, message="second"), now, seen)
-    assert db.load_shift(engine, 1).status != NO_CANDIDATES
+        db.save_plan(engine, Plan(statuses={FIRST: NO_CANDIDATES}, message="second"), now, seen)
+    assert db.load_shift(engine, FIRST).status != NO_CANDIDATES
     assert [e.message for e in db.load_log(engine, 10)] == ["first"]
 
 
 def test_each_save_moves_the_revision_on(database_url: str):
     engine = fresh_engine(database_url)
     before = db.load_revision(engine)
-    db.save_plan(engine, Plan(statuses={}, message="x"), db.load_shift(engine, 1).start, before)
+    db.save_plan(engine, Plan(statuses={}, message="x"), db.load_shift(engine, FIRST).start, before)
     assert db.load_revision(engine) == before + 1
 
 
@@ -138,7 +139,7 @@ def test_reset_keeps_revision_counting_up(database_url: str):
     # An action that read the data before a reset must not be saved after it.
     engine = fresh_engine(database_url)
     before = db.load_revision(engine)
-    db.reset_demo_data(engine, TODAY)
+    db.replace_demo_data(engine, TODAY, before, datetime(2026, 12, 1, 9), "nollattu")
     assert db.load_revision(engine) > before
 
 
@@ -152,3 +153,24 @@ def test_old_schema_is_rebuilt_with_fresh_demo_data(database_url: str):
     db.init_db(engine, TODAY)
     assert db.schema_is_current(engine)
     assert len(db.load_shifts_for_day(engine, TODAY)) == SHIFTS_PER_DAY
+
+
+def test_shift_ids_are_unique_and_tied_to_the_date():
+    ids = [s.id for s in seed.make_shifts(MONDAY)]
+    assert len(ids) == len(set(ids))
+    # A week later the data starts from another Monday, but the same day keeps the same ids.
+    next_monday = MONDAY + timedelta(weeks=1)
+    later = {s.id: s.start for s in seed.make_shifts(next_monday)}
+    earlier = {s.id: s.start for s in seed.make_shifts(MONDAY)}
+    assert all(earlier[i] == later[i] for i in earlier.keys() & later.keys())
+
+
+def test_second_reset_at_the_same_moment_is_rejected(database_url: str):
+    # Two requests both saw the old revision (e.g. both noticed a new week): only one may reload.
+    engine = fresh_engine(database_url)
+    seen = db.load_revision(engine)
+    db.replace_demo_data(engine, TODAY, seen, datetime(2026, 12, 1, 9), "first")
+    with pytest.raises(db.ConcurrentChangeError):
+        db.replace_demo_data(engine, TODAY, seen, datetime(2026, 12, 1, 9), "second")
+    assert len(db.load_shifts_for_week(engine, TODAY)) == 5 * SHIFTS_PER_DAY  # loaded once
+    assert [e.message for e in db.load_log(engine, 10)] == ["first"]

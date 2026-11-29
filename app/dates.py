@@ -27,6 +27,13 @@ def short_date(day: date) -> str:
     return f"{SHORT_WEEKDAYS[day.weekday()]} {day.day}.{day.month}."
 
 
+def log_time(moment: datetime, today: date) -> str:
+    """'16:48' today, 'su 29.11. 16:48' on other days (the log spans the whole demo period)."""
+    if moment.date() == today:
+        return f"{moment:%H:%M}"
+    return f"{short_date(moment.date())} {moment:%H:%M}"
+
+
 def relative_day(day: date, today: date) -> str:
     """'tänään', 'huomenna', or the short date."""
     if day == today:

@@ -17,6 +17,7 @@ from app.models import (
     NO_CANDIDATES,
     OFFERED,
     OPEN_STATUSES,
+    PENDING_STATUSES,
     REASSIGNED,
     RESCHEDULED,
     Cleaner,
@@ -93,15 +94,25 @@ def plan_sickness(
     cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift],
 ) -> Plan:
     """Mark the cleaner sick for one day. Their shifts that day which have not started get flagged."""
-    affected_ids = {s.id for s in find_affected_shifts(cleaner, day, shifts, now)}
-    new_shifts = [replace(s, status=NEEDS_REPLACEMENT) if s.id in affected_ids else s for s in shifts]
+    reopened = {s.id: reopen_for_sickness(s) for s in find_affected_shifts(cleaner, day, shifts, now)}
+    new_shifts = [reopened.get(s.id, s) for s in shifts]
     new_cleaners = [replace(c, sick_days=c.sick_days | {day}) if c.id == cleaner.id else c for c in cleaners]
     statuses = refresh_open_statuses(new_shifts, sites, new_cleaners)
-    without_candidates = sum(1 for i in affected_ids if statuses[i] == NO_CANDIDATES)
-    message = sickness_log_message(cleaner, day, len(affected_ids), without_candidates)
+    without_candidates = sum(1 for i in reopened if statuses[i] == NO_CANDIDATES)
+    message = sickness_log_message(cleaner, day, len(reopened), without_candidates)
+    restored = [s for s in reopened.values() if s.cleaner_id != cleaner.id]  # pending offers undone
     return Plan(
-        statuses=changed_statuses(shifts, statuses), message=message, sick_cleaner_id=cleaner.id, sick_day=day
+        statuses=changed_statuses(shifts, statuses), message=message,
+        sick_cleaner_id=cleaner.id, sick_day=day, updated_shifts=restored,
     )
+
+
+def reopen_for_sickness(shift: Shift) -> Shift:
+    """An affected shift becomes open. A pending offer (the sick cleaner had not confirmed yet) is
+    undone first: back to its original cleaner and time, since the client never agreed to a new time."""
+    if shift.status in PENDING_STATUSES:
+        return replace(restore_original(shift), status=NEEDS_REPLACEMENT)
+    return replace(shift, status=NEEDS_REPLACEMENT)
 
 
 def sickness_log_message(cleaner: Cleaner, day: date, affected: int, without_candidates: int) -> str:
@@ -143,7 +154,7 @@ def reopen(shift: Shift, cleaners: list[Cleaner], sites: list[Site], shifts: lis
     """Put a shift back to open and recheck all open shifts (someone's time was freed)."""
     back = replace(shift, status=NEEDS_REPLACEMENT)
     statuses = refresh_open_statuses(with_shift(shifts, back), sites, cleaners)
-    return Plan(statuses=changed_statuses(shifts, statuses), message="", updated_shift=back)
+    return Plan(statuses=changed_statuses(shifts, statuses), message="", updated_shifts=[back])
 
 
 # --- offering a shift to a replacement (optionally at another time) -----------
@@ -186,7 +197,7 @@ def plan_offer(
     when = f" klo {time_range(offered.start, offered.end)}" if new_start else ""
     site = day_title(site_of(sites, shift).name, shift)
     message = f"{site} {time_range(shift.start, shift.end)}: tarjottu{when} – {new.name}."
-    return Plan(statuses=changed_statuses(shifts, statuses), message=message, updated_shift=offered)
+    return Plan(statuses=changed_statuses(shifts, statuses), message=message, updated_shifts=[offered])
 
 
 # --- the replacement's answer ---------------------------------------------
@@ -233,7 +244,7 @@ def plan_cleaner_no(shift: Shift, cleaners: list[Cleaner], sites: list[Site], sh
 # --- the client's answer to a new time ---------------------------------------
 
 CLIENT_ACCEPTS = "accept"
-CLIENT_DECLINES_CANCEL = "cancel"      # client does not want the service today
+CLIENT_DECLINES_CANCEL = "cancel"      # client does not want the service that day
 CLIENT_DECLINES_RESTORE = "restore"    # client wants the original time; find someone else
 CLIENT_ANSWERS = (CLIENT_ACCEPTS, CLIENT_DECLINES_CANCEL, CLIENT_DECLINES_RESTORE)
 
@@ -256,6 +267,17 @@ def plan_client_answer(
     plan = reopen(original, cleaners, sites, shifts)
     plan.message = f"{site}: asiakas ei hyväksynyt uutta aikaa. Vuoro palautettu klo {original_time}."
     return plan
+
+
+def client_answer_problem(shift: Shift, answer: str, now: datetime) -> str | None:
+    """Going back to the original time only works while that time is still ahead."""
+    if answer == CLIENT_DECLINES_RESTORE and original_time_passed(shift, now):
+        return "Alkuperäinen aika on jo mennyt. Kirjaa, että asiakas hyväksyi uuden ajan, tai peru vuoro."
+    return None
+
+
+def original_time_passed(shift: Shift, now: datetime) -> bool:
+    return (shift.original_start or shift.start) <= now
 
 
 # --- cancellation ------------------------------------------------------------

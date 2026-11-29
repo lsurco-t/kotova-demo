@@ -17,7 +17,10 @@ from app.models import Cleaner, Shift, Site
 # The cleaner the demo hint suggests marking sick.
 DEMO_CLEANER_ID = 1
 
-# Shift ids are day number * 100 + pattern number, so 110 = second day (Tuesday), Matti's 15:00 shift.
+# Shift ids come from the calendar date: days since ID_EPOCH * 100 + pattern number. The same id
+# always means the same day, also after a reset or when a new week starts, so a form from an old
+# page can never act on another day's shift.
+ID_EPOCH = date(2000, 1, 1)
 SHIFT_ID_DAY_FACTOR = 100
 WORKDAYS_PER_WEEK = 5
 
@@ -97,18 +100,18 @@ def demo_days(first_monday: date) -> list[date]:
     return [first_monday + timedelta(weeks=w, days=d) for w in weeks for d in range(WORKDAYS_PER_WEEK)]
 
 
-def make_day_shifts(day: date, day_number: int) -> list[Shift]:
+def shift_id(day: date, pattern_number: int) -> int:
+    """E.g. Tuesday 1.12.2026, pattern 10 -> 983110."""
+    return (day - ID_EPOCH).days * SHIFT_ID_DAY_FACTOR + pattern_number
+
+
+def make_day_shifts(day: date) -> list[Shift]:
     def at(hhmm: str) -> datetime:
         return datetime.combine(day, time.fromisoformat(hhmm))
 
-    base_id = day_number * SHIFT_ID_DAY_FACTOR
-    return [Shift(base_id + n, site, cleaner, at(s), at(e)) for n, site, cleaner, s, e in DAY_PATTERN]
+    return [Shift(shift_id(day, n), site, cleaner, at(s), at(e)) for n, site, cleaner, s, e in DAY_PATTERN]
 
 
 def make_shifts(first_monday: date) -> list[Shift]:
-    """Every demo weekday's shifts. Day number counts calendar days from the first Monday."""
-    return [
-        shift
-        for day in demo_days(first_monday)
-        for shift in make_day_shifts(day, (day - first_monday).days)
-    ]
+    """Every demo weekday's shifts."""
+    return [shift for day in demo_days(first_monday) for shift in make_day_shifts(day)]

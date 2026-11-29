@@ -123,7 +123,8 @@ def test_seed_sickness_flags_morning_red_and_afternoon_open():
     cleaners, sites = seed.make_cleaners(), seed.make_sites()
     week = [s for s in seed.make_shifts(date(2026, 11, 30)) if s.start < datetime(2026, 12, 7)]
     plan = plan_sickness(cleaners[0], DAY, NOW, cleaners, sites, week)
-    assert plan.statuses == {101: NO_CANDIDATES, 110: NEEDS_REPLACEMENT}  # Tuesday's two shifts
+    morning, afternoon = seed.shift_id(DAY, 1), seed.shift_id(DAY, 10)  # Matti's two Tuesday shifts
+    assert plan.statuses == {morning: NO_CANDIDATES, afternoon: NEEDS_REPLACEMENT}
 
 
 def test_cannot_mark_sick_on_a_past_day_or_twice():
@@ -177,7 +178,7 @@ def test_plan_offer_reserves_cleaner_and_remembers_original():
     second = make_shift(2, 1, NEEDS_REPLACEMENT, start=9)
     plan = plan_offer(first, AINO, [MATTI, AINO], [SITE], [first, second])
     assert plan.statuses == {1: OFFERED, 2: NO_CANDIDATES}
-    offered = plan.updated_shift
+    offered = plan.updated_shifts[0]
     assert (offered.cleaner_id, offered.original_cleaner_id, offered.original_start) == (2, 1, at(8))
     assert plan.message == "Kohde ti 1.12. 08:00–10:00: tarjottu – Aino."
 
@@ -185,7 +186,7 @@ def test_plan_offer_reserves_cleaner_and_remembers_original():
 def test_plan_offer_at_new_time_moves_the_shift():
     shift = make_shift(1, 1, NO_CANDIDATES)
     plan = plan_offer(shift, AINO, [MATTI, AINO], [SITE], [shift], new_start=at(12))
-    moved = plan.updated_shift
+    moved = plan.updated_shifts[0]
     assert (moved.start, moved.end, moved.is_moved) == (at(12), at(14), True)
     assert plan.message == "Kohde ti 1.12. 08:00–10:00: tarjottu klo 12:00–14:00 – Aino."
 
@@ -223,7 +224,7 @@ def test_reschedule_allows_free_cleaner_at_new_time():
 
 def offered_to_aino(new_start: datetime | None = None) -> tuple[Shift, list[Shift]]:
     shift = make_shift(1, 1, NO_CANDIDATES)
-    offered = plan_offer(shift, AINO, [MATTI, AINO], [SITE], [shift], new_start=new_start).updated_shift
+    offered = plan_offer(shift, AINO, [MATTI, AINO], [SITE], [shift], new_start=new_start).updated_shifts[0]
     offered = replace(offered, status=OFFERED)
     return offered, [offered]
 
@@ -250,7 +251,7 @@ def test_cleaner_yes_to_a_moved_shift_waits_for_the_client():
 def test_cleaner_no_reopens_at_original_time_and_excludes_them():
     shift, shifts = offered_to_aino(new_start=at(12))
     plan = plan_cleaner_answer(shift, False, [MATTI, AINO], [SITE], shifts)
-    back = plan.updated_shift
+    back = plan.updated_shifts[0]
     assert (back.cleaner_id, back.start, back.declined_cleaner_ids) == (1, at(8), {2})
     assert plan.statuses == {1: NO_CANDIDATES}  # Aino declined, Matti is the original: nobody left
     assert plan.message == "Kohde ti 1.12. 08:00–10:00: Aino kieltäytyi. Vuoro on taas avoin."
@@ -275,7 +276,7 @@ def test_client_does_not_want_service_cancels_and_frees_cleaner():
     shift, shifts = client_pending_with_aino()
     plan = plan_client_answer(shift, CLIENT_DECLINES_CANCEL, [MATTI, AINO], [SITE], shifts)
     assert plan.statuses[1] == CANCELLED
-    back = plan.updated_shift
+    back = plan.updated_shifts[0]
     assert (back.cleaner_id, back.start) == (1, at(8))  # Aino no longer holds the shift
     assert plan.message == "Kohde ti 1.12. 08:00–10:00: asiakas ei halua uutta aikaa, vuoro peruttu."
 
@@ -283,7 +284,7 @@ def test_client_does_not_want_service_cancels_and_frees_cleaner():
 def test_client_wants_original_time_reopens_shift():
     shift, shifts = client_pending_with_aino()
     plan = plan_client_answer(shift, CLIENT_DECLINES_RESTORE, [MATTI, AINO], [SITE], shifts)
-    back = plan.updated_shift
+    back = plan.updated_shifts[0]
     assert (back.cleaner_id, back.start, back.declined_cleaner_ids) == (1, at(8), set())
     assert plan.statuses == {1: NEEDS_REPLACEMENT}  # Aino did not decline, she can be asked for 08:00
     expected = "Kohde ti 1.12.: asiakas ei hyväksynyt uutta aikaa. Vuoro palautettu klo 08:00–10:00."
@@ -312,3 +313,28 @@ def test_stale_problem_when_shift_changed_since_page_was_shown():
     shift = replace(make_shift(1, 1), version=3)
     assert stale_problem(shift, seen_version=3) is None
     assert stale_problem(shift, seen_version=2).startswith("Vuoroa on muutettu")
+
+
+# --- sickness of a cleaner with a pending offer -----------------------------------
+
+def test_sickness_undoes_a_pending_offer_back_to_the_original_time():
+    # Matti's 08:00 shift was offered to Aino at 12:00; before she answers, Aino falls sick.
+    offered = Shift(
+        1, 1, 2, at(12), at(14), OFFERED, original_cleaner_id=1, original_start=at(8), original_end=at(10)
+    )
+    sick_matti = Cleaner(1, "Matti", "Vantaa", sick_days={DAY})
+    plan = plan_sickness(AINO, DAY, NOW, [sick_matti, AINO], [SITE], [offered])
+    back = plan.updated_shifts[0]
+    assert (back.cleaner_id, back.start, back.end) == (1, at(8), at(10))
+    assert plan.statuses == {1: NO_CANDIDATES}  # nobody else left to take it
+
+
+def test_client_cannot_get_the_original_time_back_once_it_has_passed():
+    from app.workflow import client_answer_problem
+
+    moved = Shift(1, 1, 7, at(8), at(12), CLIENT_PENDING, original_cleaner_id=1, original_start=at(6),
+                  original_end=at(10))
+    assert client_answer_problem(moved, CLIENT_DECLINES_RESTORE, at(5, 59)) is None
+    problem = client_answer_problem(moved, CLIENT_DECLINES_RESTORE, at(6))
+    assert problem.startswith("Alkuperäinen aika on jo mennyt")
+    assert client_answer_problem(moved, CLIENT_ACCEPTS, at(7)) is None

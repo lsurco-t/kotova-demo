@@ -111,7 +111,7 @@
       <li class="option-cancel">
         <div>
           <strong>Peru vuoro</strong>
-          <span class="muted">{% if not shift_detail.suggestions %}Kukaan ei vapaudu tänään vuoron mittaiseksi ajaksi.{% endif %}</span>
+          <span class="muted">{% if not shift_detail.suggestions %}Kukaan ei vapaudu tänä päivänä vuoron mittaiseksi ajaksi.{% endif %}</span>
           {{ message_box(shift_detail.cancellation) }}
         </div>
         <form method="post" action="/shifts/{{ shift.id }}/cancel"

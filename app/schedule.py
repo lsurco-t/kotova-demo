@@ -114,13 +114,13 @@ def select_row(rows: list[ShiftRow], requested_id: int | None) -> ShiftRow | Non
 @dataclass
 class CleanerDetail:
     cleaner_row: CleanerRow
-    shift_rows: list[ShiftRow]  # the cleaner's shifts today, including ones they lost
+    shift_rows: list[ShiftRow]  # the cleaner's shifts that day, including ones they lost
 
 
 def select_cleaner(
     cleaner_rows: list[CleanerRow], rows: list[ShiftRow], cleaner_id: int | None
 ) -> CleanerDetail | None:
-    """The clicked cleaner with their shifts today, or None."""
+    """The clicked cleaner with their shifts that day, or None."""
     cleaner_row = next((cr for cr in cleaner_rows if cr.cleaner.id == cleaner_id), None)
     if cleaner_row is None:
         return None
@@ -167,6 +167,14 @@ def build_week_nav(viewed: date, today: date, week_rows: list[ShiftRow], first: 
         previous_week=previous_week if previous_week >= week_start(first) else None,
         next_week=next_week if next_week <= last else None,
     )
+
+
+def outside_demo_problem(day: date, first: date, last: date) -> str | None:
+    """Only the weeks the demo data covers can be shown or changed (this also keeps far-off dates
+    like year 9999 from overflowing the week maths)."""
+    if not first <= day <= last:
+        return f"Demossa on vuorot vain päiville {short_date(first)}–{short_date(last)}"
+    return None
 
 
 def next_demo_day(cleaner: Cleaner, cleaner_shifts: list[Shift], now: datetime) -> date | None:
