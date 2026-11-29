@@ -35,7 +35,8 @@ open ──offer──► waiting for cleaner ──yes──► confirmed
 
 1. Open the demo link. It opens on today, on the real Finnish clock. The tabs above the timeline show
    the week (this week and next are filled with Monday–Friday shifts). Past days are read-only;
-   shifts that have started show as in progress (green edge) or done (faded), and can no longer be changed.
+   worked shifts that have started show as in progress (green edge) or done (faded), and can no longer
+   be changed.
 2. The timeline has one row per cleaner, each shift as a bar. The guide bar suggests
    **Merkitse Matti sairaaksi (ti 1.12.) →**: today if Matti's day has not started yet, otherwise the
    next working day, so the whole scenario is always ahead of the clock. Click it; the page jumps to
@@ -156,6 +157,17 @@ so the supervisor can see *why* someone is suggested, not just a number.
   shift; their time is reserved meanwhile, so nobody double-books them. A "no" puts the shift back to
   open at its original time, and a cleaner who declined is not suggested again. Each answer is a pure
   `plan_*` function in `workflow.py` with its own test.
+- **Cleaner first, then the client.** For a moved shift the replacement is asked before the client, so
+  the company never promises a customer a time it has not staffed (going back to a client twice costs
+  more than telling a cleaner "not needed after all"). The cleaner's SMS says the new time still needs
+  the client's OK, and the drawer has a ready "vuoroa ei tarvita" SMS for when the client says no.
+- **Open and waiting shifts stay changeable until their time is over.** Worked shifts lock when they
+  start. A shift without a cleaner, or an offer without an answer, still needs a decision after its
+  start: a late answer can be recorded, and an open shift can be moved to later or cancelled (offering
+  it at its own time is refused once it has started). An offer with no answer 15 minutes after the start
+  turns red ("Vastaus puuttuu") and counts as needing action. When the time is over it stays in the
+  history as "Vahvistamatta" (offer never answered) or "Jäi tekemättä" (no cleaner): the app shows what
+  is known instead of guessing, for example by cancelling automatically.
 - **Messages go from the supervisor's own phone, not from the server.** Offers to cleaners are SMS
   (that is how shift changes usually go), messages to clients are email. Each draft has a button
   that opens the phone's SMS app or the mail app with the text filled in (`sms:` / `mailto:` links),
@@ -185,8 +197,8 @@ so the supervisor can see *why* someone is suggested, not just a number.
   a shift in progress stays as it is. If the sick cleaner had only been *offered* a shift (no answer
   yet), the offer is undone: the shift goes back to its original cleaner and time, because the client
   never agreed to a new time.
-- **The real clock, with a demo that still works at any hour.** Started shifts are locked (checked
-  again on the server, not only hidden in the UI), and suggested new times start at least an hour after
+- **The real clock, with a demo that still works at any hour.** Locked shifts (see above) are checked
+  again on the server, not only hidden in the UI, and suggested new times start at least an hour after
   "now". Because the data covers two weeks and the guide picks the next day where Matti's shifts are
   all ahead, the scenario works whether the demo is opened at 05:00 or 22:00, or on a Sunday.
 - **Finnish time.** Times use `Europe/Helsinki`, so "today" is correct even when the server runs in UTC.
@@ -216,7 +228,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-204 tests:
+212 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
@@ -224,14 +236,16 @@ so the supervisor can see *why* someone is suggested, not just a number.
 - `test_workflow.py`: affected shifts, "no candidates" status, rechecking other open shifts after
   a change, server-side eligibility check for offering and moving, every cleaner and client answer
   (yes, no, original time, cancel), cancelling, log texts. Edge cases: sickness of a cleaner who has a
-  pending offer, and asking for an original time that has already passed.
-- `test_escalation.py`: time suggestions (nearest first, inside the working day, never before "now" + notice, one per cleaner,
-  none when nobody is ever free) and client messages.
+  pending offer, asking for an original time that has already passed, which shifts lock when.
+- `test_escalation.py`: time suggestions (nearest first, inside the working day, never before "now" +
+  notice, one per cleaner, none when nobody is ever free), client messages, the cleaner's SMS for a
+  moved time and the "not needed" SMS.
 - `test_contact.py`: `sms:` and `mailto:` links (encoding, no phone number, edited text replaces the body).
 - `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts), the "now"
   line, in-progress and done colours.
-- `test_schedule.py`, `test_dates.py`: view rows and totals, locking started shifts, week tabs, which
-  day the demo hint offers, Finnish date and log time texts.
+- `test_schedule.py`, `test_dates.py`: view rows and totals, locking, in progress / overdue /
+  unconfirmed / missed by the clock, week tabs, which day the demo hint offers, Finnish date and log
+  time texts.
 - `test_db.py`, `test_clock.py`: two weeks of seed data, date-based shift ids, sick days, saving and
   loading, shift versions and the revision check, rolling over to a new week, two resets at once.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) on a fixed
@@ -269,6 +283,24 @@ that case is covered by the tests:
 .venv/bin/pytest -v -k "deciding or old_revision or outdated or double_submit"
 ```
 
+## Next step: ask several cleaners at once
+
+Today the supervisor offers a shift to one cleaner at a time (a ranked cascade run by hand), and the
+app works out who is "available" from the schedule, not by asking. Workforce tools usually also have
+*open shifts*: the shift goes to the qualified staff, they answer "available", and the manager picks
+one. The next version would combine that with the client step:
+
+1. Ask the top 3 ranked cleaners whether they are available (a question, not an offer).
+2. With a time that someone can staff, ask the client once.
+3. When the client agrees, give the shift to the best-ranked cleaner who said yes (re-checked on the
+   server, since availability can change while waiting).
+
+Nobody gets an offer taken back, and the client is never asked twice. The cost: a table of answers per
+shift, new statuses, and "asking fatigue" (most who answer are not picked), which is why only a few
+are asked. For a demo, the answers could be simulated with a fixed behaviour per fake cleaner (e.g.
+Aino always says yes) behind a clearly labelled "Simuloi vastaus" button. Not random, so every
+exception can still be shown on purpose and the tests stay repeatable.
+
 ## Unfinished / known limitations
 
 - **No login.** Anyone with the link can use it. A real version needs supervisor accounts.
@@ -286,9 +318,6 @@ that case is covered by the tests:
 - **Two weeks of fixed demo data.** No planning tools: shifts cannot be created or edited, there are no
   weekend shifts, and the data reloads when a new week starts. Sick leave is marked one day at a time and
   cannot be undone except by resetting the demo.
-- **Late answers.** If a replacement says no after the shift's original start time has passed, the
-  shift stays open in the past as a missed shift (it cannot be changed any more). A real system would
-  offer a later time or a cancellation message at that point.
 - **The page changes data on a visit.** The weekly rollover runs on the first request of a new week,
   including a plain page load. A real system would plan weeks ahead instead of reloading demo data.
 - **Small screens.** On a phone the timeline still scrolls sideways (with names pinned). With many
