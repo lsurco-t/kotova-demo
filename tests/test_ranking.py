@@ -233,7 +233,7 @@ def test_reasons_have_short_tags_for_the_ui():
     cleaner = Cleaner(2, "B", "Helsinki-keskusta", {"window"}, 37.5, 0, {1})
     target = make_shift(1, 1, "08:00", "10:00")
     tags = [r.tag for r in score_candidate(cleaner, target, SITE, [target]).reasons]
-    assert tags == ["kohde tuttu", "ikkunanpesu", "sama alue", "2 / 37.5 h"]
+    assert tags == ["kohde tuttu", "ikkunanpesu", "sama alue", "viikko 2 / 37.5 h"]
 
 
 def test_excludes_cleaner_who_declined_this_shift():

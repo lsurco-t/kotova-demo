@@ -15,7 +15,7 @@
 
 {% block content %}
 {# --- Guide: where you are in the demo, and the one next action --- #}
-<section class="guide">
+<section class="guide {% if step == 2 %}guide-alert{% endif %}">
   <ol class="steps">
     {% for label in ["Merkitse sairaaksi", "Ratkaise vuorot", "Valmis"] %}
     <li class="{% if loop.index == step %}step-active{% elif loop.index < step %}step-done{% endif %}">
@@ -31,7 +31,10 @@
       <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi →</button>
     </form>
     {% elif step == 2 and next_open %}
-    <span>Punaiset ja oranssit vuorot tarvitsevat sijaisen, katkoviivalliset odottavat vastausta.</span>
+    <span>
+      <strong>Poikkeustilanne: {{ summary.attention_count }} {{ "vuoro" if summary.attention_count == 1 else "vuoroa" }} vaatii toimia.</strong>
+      {% if sick_cleaners %}{{ sick_cleaners | map(attribute="name") | join(", ") }} {{ "sairastui" if sick_cleaners | length == 1 else "sairastuivat" }}.{% endif %}
+    </span>
     <a class="btn btn-accent" href="/?shift={{ next_open.shift.id }}">Ratkaise seuraava →</a>
     {% elif step == 3 %}
     <span>Kaikki vuorot hoidettu. Muutokset näkyvät lokissa.</span>

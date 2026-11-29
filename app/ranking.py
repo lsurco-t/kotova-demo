@@ -127,8 +127,8 @@ def area_points(cleaner: Cleaner, site: Site) -> Reason | None:
 
 def hours_points(cleaner: Cleaner, hours_after: float) -> Reason:
     load = hours_after / cleaner.max_weekly_hours
-    tag = hours_text(hours_after, cleaner)
-    text = f"{tag} viikolla"
+    text = f"{hours_text(hours_after, cleaner)} viikolla"
+    tag = f"viikko {hours_text(hours_after, cleaner)}"
     if load <= config.LOW_LOAD_RATIO:
         return Reason(config.POINTS_LOW_HOURS, tag, f"vähän tunteja ({text})")
     if load <= config.MEDIUM_LOAD_RATIO:

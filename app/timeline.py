@@ -30,6 +30,7 @@ class Lane:
 class Timeline:
     hour_marks: list[tuple[str, float]]  # ("06", 5.9) = label and % position
     lanes: list[Lane]
+    now_left: float | None = None  # % position of the "now" line, None when now is off the axis
 
 
 def axis_bounds(day: date) -> tuple[datetime, datetime]:
@@ -50,6 +51,14 @@ def bar_position(start: datetime, end: datetime, day: date) -> tuple[float, floa
     """Left and width in % of the axis. Parts outside the axis are cut off."""
     left = axis_percent(start, day)
     return left, round(axis_percent(end, day) - left, 2)
+
+
+def now_position(now: datetime, day: date) -> float | None:
+    """Where the "now" line sits, or None outside the axis (a line clamped to the edge would mislead)."""
+    axis_start, axis_end = axis_bounds(day)
+    if not axis_start <= now <= axis_end:
+        return None
+    return axis_percent(now, day)
 
 
 def hour_marks(day: date) -> list[tuple[str, float]]:
@@ -87,9 +96,11 @@ def bar_kind(row: ShiftRow) -> str:
     return "ghost" if row.shift.status == CANCELLED else row.shift.status
 
 
-def build_timeline(rows: list[ShiftRow], cleaner_rows: list[CleanerRow], day: date) -> Timeline:
+def build_timeline(
+    rows: list[ShiftRow], cleaner_rows: list[CleanerRow], day: date, now: datetime
+) -> Timeline:
     lanes = []
     for cleaner_row in cleaner_rows:
         own = [r for r in rows if r.shift.cleaner_id == cleaner_row.cleaner.id]
         lanes.append(Lane(cleaner_row, stack_bars([make_bar(r, day, bar_kind(r)) for r in own])))
-    return Timeline(hour_marks=hour_marks(day), lanes=lanes)
+    return Timeline(hour_marks=hour_marks(day), lanes=lanes, now_left=now_position(now, day))

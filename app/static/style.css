@@ -83,6 +83,13 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 .step-done .step-number { background: var(--green); color: var(--white); }
 .guide-action { display: flex; align-items: center; gap: 0.75rem; color: var(--navy); font-size: 0.9rem; }
 .guide-action form { margin: 0; }
+/* Step 2: open shifts turn the guide into a red alert banner. */
+.guide-alert { background: var(--red); border-color: var(--red); }
+.guide-alert .steps, .guide-alert .step-active, .guide-alert .guide-action { color: var(--white); }
+.guide-alert .step-number { background: rgba(255, 255, 255, 0.25); color: var(--white); }
+.guide-alert .step-active .step-number { background: var(--white); color: var(--red); }
+.guide-alert .step-done .step-number { background: var(--green); }
+.guide-alert .btn-accent { background: var(--white); color: var(--red); }
 
 /* --- Log bar ------------------------------------------------------------ */
 .logbar { margin-bottom: 1rem; background: var(--blue-bg); border-radius: var(--radius); font-size: 0.9rem; }
@@ -122,6 +129,13 @@ h2 { font-size: 1.35rem; font-weight: 800; }
   background-size: calc(100% / 17) 100%;
 }
 .tl-track { position: relative; height: var(--bar-height); }
+
+/* "Now" line: one segment per row, so the rows draw one continuous line over the bars. */
+.tl-now { position: absolute; top: 0; bottom: -1px; width: 2px; margin-left: -1px; background: var(--navy); z-index: 1; pointer-events: none; }
+.tl-now-label {
+  position: absolute; top: 2px; transform: translateX(-50%); z-index: 1; padding: 0 0.3rem; border-radius: 4px;
+  background: var(--navy); color: var(--white); font-size: 0.75rem; font-weight: 500; font-variant-numeric: tabular-nums;
+}
 .tl-track + .tl-track { margin-top: 4px; }
 
 .tl-scale .tl-track-area { background: none; height: 24px; padding: 0; }

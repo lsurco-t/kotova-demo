@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from app.models import CANCELLED, NEEDS_REPLACEMENT, REASSIGNED, Cleaner, Shift, Site
 from app.schedule import build_cleaner_rows, build_day_rows
-from app.timeline import Bar, axis_percent, bar_position, build_timeline, hour_marks, stack_bars
+from app.timeline import Bar, axis_percent, bar_position, build_timeline, hour_marks, now_position, stack_bars
 
 DAY = date(2026, 12, 1)
 SITES = [Site(1, "Kohde", "Vantaa", "Vantaa")]
@@ -10,6 +10,9 @@ SITES = [Site(1, "Kohde", "Vantaa", "Vantaa")]
 
 def at(hour: int, minute: int = 0) -> datetime:
     return datetime(2026, 12, 1, hour, minute)
+
+
+NOW = at(5, 30)  # the demo clock
 
 
 def bar(start: datetime, end: datetime) -> Bar:
@@ -34,6 +37,15 @@ def test_times_outside_the_axis_are_clamped():
 def test_bar_position_is_left_and_width_in_percent():
     left, width = bar_position(at(13, 30), at(22), DAY)
     assert (left, width) == (50, 50)
+
+
+def test_now_line_sits_at_the_current_time_on_the_axis():
+    assert now_position(at(13, 30), DAY) == 50
+
+
+def test_now_line_is_hidden_outside_the_axis():
+    assert now_position(at(4, 59), DAY) is None
+    assert now_position(at(22, 1), DAY) is None
 
 
 def test_hour_marks_cover_every_hour_of_the_axis():
@@ -74,7 +86,7 @@ def test_open_shift_stays_in_the_sick_cleaners_lane_and_cancelled_is_a_ghost():
         Shift(3, 1, 1, at(15), at(18), CANCELLED),
     ]
     rows = build_day_rows(shifts, SITES, [matti, aino])
-    aino_lane, matti_lane = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY).lanes
+    aino_lane, matti_lane = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY, NOW).lanes
     assert [(b.row.shift.id, b.kind) for b in matti_lane.tracks[0]] == [(1, NEEDS_REPLACEMENT), (3, "ghost")]
     assert [(b.row.shift.id, b.kind) for b in aino_lane.tracks[0]] == [(2, "scheduled")]
 
@@ -84,6 +96,6 @@ def test_reassigned_shift_moves_to_the_new_cleaners_lane():
     aino = Cleaner(2, "Aino", "Vantaa")
     shifts = [Shift(1, 1, 2, at(6), at(10), REASSIGNED)]  # was Matti's, now Aino's
     rows = build_day_rows(shifts, SITES, [matti, aino])
-    aino_lane, matti_lane = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY).lanes
+    aino_lane, matti_lane = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY, NOW).lanes
     assert [b.kind for b in aino_lane.tracks[0]] == [REASSIGNED]
     assert matti_lane.tracks == [[]]

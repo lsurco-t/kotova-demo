@@ -73,6 +73,21 @@ def test_after_marking_sick_guide_links_to_first_open_shift(client):
     assert f'href="/?shift={MORNING}">Ratkaise seuraava' in page
 
 
+def test_after_marking_sick_guide_turns_into_red_alert_naming_the_sick_cleaner(client):
+    assert "guide-alert" not in client.get("/").text
+    mark_matti_sick(client)
+    page = client.get("/").text
+    assert "guide-alert" in page
+    assert "Poikkeustilanne: 2 vuoroa vaatii toimia." in page
+    assert "Matti Virtanen sairastui." in page
+
+
+def test_timeline_shows_now_line_at_demo_clock(client):
+    page = client.get("/").text
+    assert 'class="tl-now"' in page
+    assert '<span class="tl-now-label" style="left: 2.94%">05:30</span>' in page  # 0.5 h of 17 h
+
+
 def test_marking_sick_twice_is_rejected(client):
     mark_matti_sick(client)
     response = client.post(f"/cleaners/{MATTI}/sick")

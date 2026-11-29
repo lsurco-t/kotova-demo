@@ -11,6 +11,7 @@
       {% for label, left in timeline.hour_marks %}
       <span class="tl-hour" style="left: {{ left }}%">{{ label }}</span>
       {% endfor %}
+      {% if timeline.now_left is not none %}<span class="tl-now-label" style="left: {{ timeline.now_left }}%">{{ clock_label }}</span>{% endif %}
     </div>
   </div>
 
@@ -28,6 +29,7 @@
       {% endif %}
     </a>
     <div class="tl-track-area">
+      {% if timeline.now_left is not none %}<div class="tl-now" style="left: {{ timeline.now_left }}%"></div>{% endif %}
       {% for track in lane.tracks %}
       <div class="tl-track">
         {% for bar in track %}
