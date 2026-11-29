@@ -87,8 +87,10 @@
 </nav>
 
 <div id="board">
-  <h2 class="day-heading">{{ day_label | capitalize }}{% if read_only %} <span class="muted small">· mennyt päivä</span>{% endif %}</h2>
-  {% if not summary.shift_count %}<p class="muted empty-day">Ei vuoroja tänä päivänä.</p>{% endif %}
+  {# Day notes sit in the heading line, so the chart never moves when they appear. #}
+  <h2 class="day-heading">{{ day_label | capitalize }}
+    {%- if read_only %} <span class="muted small">· mennyt päivä</span>{% endif %}
+    {%- if not summary.shift_count %} <span class="muted small">· ei vuoroja</span>{% endif %}</h2>
   <section class="card timeline-card"
            hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">
     {% include "_timeline.html" %}

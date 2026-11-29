@@ -387,7 +387,7 @@ def test_other_day_shows_its_own_shifts(client):
 
 
 def test_weekend_day_shows_empty_message(client):
-    assert "Ei vuoroja tänä päivänä." in client.get("/?day=2026-12-05").text
+    assert '<span class="muted small">· ei vuoroja</span>' in client.get("/?day=2026-12-05").text
 
 
 def test_invalid_day_in_url_returns_clear_400(client):

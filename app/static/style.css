@@ -118,7 +118,6 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 .week-arrow { padding: 0.3rem 0.6rem; color: var(--blue); text-decoration: none; font-size: 1.2rem; }
 .week-arrow-off { color: var(--line); }
 .day-heading { font-size: 1.15rem; margin: 0 0 0.5rem; }
-.empty-day { margin: 0 0 0.5rem; }
 
 /* --- Timeline ------------------------------------------------------------- */
 .timeline-card { padding: 0.5rem 1rem 0.75rem; margin-bottom: 2rem; overflow-x: auto; }
