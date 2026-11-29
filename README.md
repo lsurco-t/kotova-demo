@@ -230,7 +230,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-215 tests:
+260 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
@@ -250,6 +250,10 @@ so the supervisor can see *why* someone is suggested, not just a number.
   time texts.
 - `test_db.py`, `test_clock.py`: two weeks of seed data, date-based shift ids, sick days, saving and
   loading, shift versions and the revision check, rolling over to a new week, two resets at once.
+- `test_input_edges.py`: odd input, one table row per case, and never a crash: zero, negative and
+  decimal ids, ids at and one over the database limit, the smallest and largest dates, impossible dates,
+  versions one off, and reschedule times off the 30-minute grid, outside the working day or not a clock
+  time.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) on a fixed
   test clock (Tuesday 05:30), then moving the clock to check started shifts, past days and the new-week
   rollover (also when the first request of the week is an action). Error cases (unknown ids, ids too big
