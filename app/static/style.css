@@ -141,6 +141,8 @@ h2 { font-size: 1.35rem; font-weight: 800; }
 /* The scale has two levels: the "now" label on top, hour numbers below, so they never overlap. */
 .tl-scale .tl-track-area { background: none; height: 42px; padding: 0; }
 .tl-hour { position: absolute; top: 22px; transform: translateX(-50%); font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The first mark sits at the very left edge; centring it would hide half of it under the name column. */
+.tl-hour:first-child { transform: none; }
 
 /* A sick cleaner's row is tinted so their open (red/orange) shifts stand out. */
 .tl-sick { background: var(--red-bg); }
