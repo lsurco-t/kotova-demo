@@ -1,46 +1,70 @@
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
 from app import db, seed
-from app.clock import local_today
 from app.models import NO_CANDIDATES, OFFERED, Plan
+
+TODAY = date(2026, 12, 1)    # a Tuesday
+MONDAY = date(2026, 11, 30)  # the demo data starts from this week's Monday
+SHIFTS_PER_DAY = len(seed.DAY_PATTERN)
 
 
 def fresh_engine(database_url: str):
     engine = db.make_engine(database_url)
-    db.init_db(engine)
+    db.init_db(engine, TODAY)
     return engine
 
 
 def test_init_db_seeds_empty_database_once(database_url: str):
     engine = db.make_engine(database_url)
-    db.init_db(engine)
-    db.init_db(engine)  # second start must not duplicate data
+    db.init_db(engine, TODAY)
+    db.init_db(engine, TODAY)  # second start must not duplicate data
     assert len(db.load_cleaners(engine)) == len(seed.make_cleaners())
     assert len(db.load_sites(engine)) == len(seed.make_sites())
 
 
 def test_loaded_cleaner_matches_seed(database_url: str):
     engine = db.make_engine(database_url)
-    db.init_db(engine)
+    db.init_db(engine, TODAY)
     loaded = {c.id: c for c in db.load_cleaners(engine)}
     assert loaded[1] == seed.make_cleaners()[0]  # sets and floats survive the round trip
 
 
 def test_loaded_sites_match_seed_including_contact_email(database_url: str):
     engine = db.make_engine(database_url)
-    db.init_db(engine)
+    db.init_db(engine, TODAY)
     assert db.load_sites(engine) == seed.make_sites()
 
 
 def test_load_shifts_for_day_returns_only_that_day(database_url: str):
-    engine = db.make_engine(database_url)
-    db.init_db(engine)
-    today = local_today()
-    assert len(db.load_shifts_for_day(engine, today)) == len(seed.make_shifts(today))
-    assert db.load_shifts_for_day(engine, today.replace(year=today.year - 1)) == []
+    engine = fresh_engine(database_url)
+    shifts = db.load_shifts_for_day(engine, TODAY)
+    assert len(shifts) == SHIFTS_PER_DAY
+    assert {s.start.date() for s in shifts} == {TODAY}
+    assert db.load_shifts_for_day(engine, date(2026, 12, 5)) == []  # Saturday: no shifts
+
+
+def test_seed_covers_two_weeks_of_weekdays(database_url: str):
+    engine = fresh_engine(database_url)
+    assert len(db.load_shifts_for_week(engine, TODAY)) == 5 * SHIFTS_PER_DAY
+    assert len(db.load_shifts_for_week(engine, TODAY + timedelta(weeks=1))) == 5 * SHIFTS_PER_DAY
+    assert db.load_shifts_for_week(engine, TODAY + timedelta(weeks=2)) == []
+    assert db.demo_range(db.load_week_start(engine)) == (MONDAY, date(2026, 12, 13))
+
+
+def test_sick_day_is_saved_for_that_day_only(database_url: str):
+    engine = fresh_engine(database_url)
+    plan = Plan(statuses={}, message="sairas", sick_cleaner_id=1, sick_day=TODAY)
+    db.save_plan(engine, plan, db.load_shift(engine, 1).start, db.load_revision(engine))
+    assert db.load_cleaner(engine, 1).sick_days == {TODAY}
+
+
+def test_data_from_last_week_is_detected(database_url: str):
+    engine = fresh_engine(database_url)
+    assert not db.data_is_from_an_old_week(engine, date(2026, 12, 6))  # Sunday, same week
+    assert db.data_is_from_an_old_week(engine, date(2026, 12, 7))      # next Monday
 
 
 def test_aiven_postgres_url_uses_psycopg_driver():
@@ -114,7 +138,7 @@ def test_reset_keeps_revision_counting_up(database_url: str):
     # An action that read the data before a reset must not be saved after it.
     engine = fresh_engine(database_url)
     before = db.load_revision(engine)
-    db.reset_demo_data(engine)
+    db.reset_demo_data(engine, TODAY)
     assert db.load_revision(engine) > before
 
 
@@ -125,6 +149,6 @@ def test_old_schema_is_rebuilt_with_fresh_demo_data(database_url: str):
     with engine.begin() as conn:  # a table from an older version, missing the new columns
         conn.execute(text("CREATE TABLE shifts (id INTEGER PRIMARY KEY, status VARCHAR)"))
     assert not db.schema_is_current(engine)
-    db.init_db(engine)
+    db.init_db(engine, TODAY)
     assert db.schema_is_current(engine)
-    assert len(db.load_shifts_for_day(engine, local_today())) == len(seed.make_shifts())
+    assert len(db.load_shifts_for_day(engine, TODAY)) == SHIFTS_PER_DAY

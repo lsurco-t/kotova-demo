@@ -78,7 +78,7 @@ def test_empty_lane_still_has_one_empty_track():
 # --- whole timeline -------------------------------------------------------------------
 
 def test_open_shift_stays_in_the_sick_cleaners_lane_and_cancelled_is_a_ghost():
-    matti = Cleaner(1, "Matti", "Vantaa", is_sick=True)
+    matti = Cleaner(1, "Matti", "Vantaa", sick_days={DAY})
     aino = Cleaner(2, "Aino", "Vantaa")
     shifts = [
         Shift(1, 1, 1, at(6), at(10), NEEDS_REPLACEMENT),
@@ -86,16 +86,26 @@ def test_open_shift_stays_in_the_sick_cleaners_lane_and_cancelled_is_a_ghost():
         Shift(3, 1, 1, at(15), at(18), CANCELLED),
     ]
     rows = build_day_rows(shifts, SITES, [matti, aino])
-    aino_lane, matti_lane = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY, NOW).lanes
+    cleaner_rows = build_cleaner_rows([matti, aino], shifts, DAY)
+    aino_lane, matti_lane = build_timeline(rows, cleaner_rows, DAY, NOW).lanes
     assert [(b.row.shift.id, b.kind) for b in matti_lane.tracks[0]] == [(1, NEEDS_REPLACEMENT), (3, "ghost")]
     assert [(b.row.shift.id, b.kind) for b in aino_lane.tracks[0]] == [(2, "scheduled")]
 
 
 def test_reassigned_shift_moves_to_the_new_cleaners_lane():
-    matti = Cleaner(1, "Matti", "Vantaa", is_sick=True)
+    matti = Cleaner(1, "Matti", "Vantaa", sick_days={DAY})
     aino = Cleaner(2, "Aino", "Vantaa")
     shifts = [Shift(1, 1, 2, at(6), at(10), REASSIGNED)]  # was Matti's, now Aino's
     rows = build_day_rows(shifts, SITES, [matti, aino])
-    aino_lane, matti_lane = build_timeline(rows, build_cleaner_rows([matti, aino], shifts), DAY, NOW).lanes
+    cleaner_rows = build_cleaner_rows([matti, aino], shifts, DAY)
+    aino_lane, matti_lane = build_timeline(rows, cleaner_rows, DAY, NOW).lanes
     assert [b.kind for b in aino_lane.tracks[0]] == [REASSIGNED]
     assert matti_lane.tracks == [[]]
+
+
+def test_started_and_finished_shifts_get_progress_colours():
+    aino = Cleaner(2, "Aino", "Vantaa")
+    shifts = [Shift(1, 1, 2, at(6), at(8)), Shift(2, 1, 2, at(9), at(12)), Shift(3, 1, 2, at(14), at(16))]
+    rows = build_day_rows(shifts, SITES, [aino], now=at(10))
+    lane = build_timeline(rows, build_cleaner_rows([aino], shifts, DAY), DAY, at(10)).lanes[0]
+    assert [b.kind for b in lane.tracks[0]] == ["done", "in_progress", "scheduled"]

@@ -5,15 +5,15 @@ functions keep the decisions in ranking.py, schedule.py and workflow.py.
 """
 
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import ClassVar
 
 from sqlalchemy import Engine
 
-from app import db
-from app.clock import local_now, local_today, planning_now
+from app import clock, db
 from app.config import LOG_ENTRIES_SHOWN
 from app.contact import MessageDraft
+from app.dates import finnish_date, relative_day, short_date
 from app.escalation import (
     TimeSuggestion,
     cancellation_draft,
@@ -29,8 +29,9 @@ from app.schedule import (
     ShiftRow,
     build_cleaner_rows,
     build_day_rows,
+    build_week_nav,
     current_step,
-    finnish_date,
+    next_demo_day,
     select_cleaner,
     select_row,
     summarize_day,
@@ -48,7 +49,9 @@ from app.workflow import (
     plan_offer,
     plan_sickness,
     reschedule_problem,
+    sickness_problem,
     stale_problem,
+    started_problem,
 )
 
 CONCURRENT_CHANGE_MESSAGE = (
@@ -107,11 +110,13 @@ def get_shift(engine: Engine, shift_id: int) -> Shift:
 
 
 def get_current_shift(engine: Engine, shift_id: int, seen_version: int) -> Shift:
-    """The shift, if it has not changed since the page the action came from was shown."""
+    """The shift, if it has not started and not changed since the page the action came from was shown."""
     shift = get_shift(engine, shift_id)
+    day_url = f"/?day={shift.start.date().isoformat()}"
+    raise_if(started_problem(shift, clock.local_now()), back_url=day_url)
     problem = stale_problem(shift, seen_version)
     if problem:
-        raise ActionError(409, problem, back_url=f"/?shift={shift_id}")
+        raise ActionError(409, problem, back_url=f"{day_url}&shift={shift_id}")
     return shift
 
 
@@ -119,73 +124,109 @@ def get_site(engine: Engine, site_id: int) -> Site:
     return next(s for s in db.load_sites(engine) if s.id == site_id)
 
 
-def raise_if(problem: str | None) -> None:
+def raise_if(problem: str | None, back_url: str = "/") -> None:
     """Turn a workflow problem text into a 409 error page."""
     if problem:
-        raise ActionError(409, problem)
+        raise ActionError(409, problem, back_url)
 
 
 def save(engine: Engine, plan: Plan, revision: int) -> None:
     """Save a plan, or show a 409 page if someone else saved since `revision` was read."""
     try:
-        db.save_plan(engine, plan, local_now(), revision)
+        db.save_plan(engine, plan, clock.local_now(), revision)
     except db.ConcurrentChangeError:
         raise ActionError(409, CONCURRENT_CHANGE_MESSAGE) from None
 
 
 # --- use cases -----------------------------------------------------------
 
-def today_page(engine: Engine, shift_id: int | None = None, cleaner_id: int | None = None) -> dict:
-    """Everything the front page shows: the day timeline, and a drawer for the
-    clicked open shift (?shift=ID) or cleaner (?cleaner=ID)."""
-    day = local_today()
-    shifts, cleaners = db.load_shifts_for_day(engine, day), db.load_cleaners(engine)
-    rows = build_day_rows(shifts, db.load_sites(engine), cleaners)
-    cleaner_rows = build_cleaner_rows(cleaners, shifts)
+def today_page(
+    engine: Engine, day: date | None = None, shift_id: int | None = None, cleaner_id: int | None = None
+) -> dict:
+    """Everything the front page shows for one day (default today): the timeline, the week tabs,
+    and a drawer for the clicked open shift (?shift=ID) or cleaner (?cleaner=ID)."""
+    now = clock.local_now()
+    start_new_week_if_needed(engine, now.date())
+    day = day or now.date()
+    cleaners, sites = db.load_cleaners(engine), db.load_sites(engine)
+    week_shifts = db.load_shifts_for_week(engine, day)
+    week_rows = build_day_rows(week_shifts, sites, cleaners, now)
+    rows = [r for r in week_rows if r.shift.start.date() == day]
+    cleaner_rows = build_cleaner_rows(cleaners, week_shifts, day)
     selected = select_row(rows, shift_id)
-    open_rows = [r for r in rows if r.needs_attention]
+    first, last = db.demo_range(db.load_week_start(engine) or now.date())
     return {
+        "day": day,
+        "read_only": day < now.date(),
         "day_label": finnish_date(day),
-        "clock_label": f"{planning_now():%H:%M}",
-        "timeline": build_timeline(rows, cleaner_rows, day, planning_now()),
+        "day_short": short_date(day),
+        "clock_label": f"{now:%H:%M}",
+        "week_nav": build_week_nav(day, now.date(), week_rows, first, last),
+        "timeline": build_timeline(rows, cleaner_rows, day, now),
         "selected": selected,
-        "shift_detail": shift_detail(selected, cleaners, shifts) if selected else None,
+        "shift_detail": shift_detail(selected, cleaners, week_shifts, now) if selected else None,
         "cleaner_detail": None if selected else select_cleaner(cleaner_rows, rows, cleaner_id),
-        "next_open": open_rows[0] if open_rows else None,
-        "summary": summarize_day(rows),
-        "step": current_step(rows),
-        "sick_cleaners": [c for c in cleaners if c.is_sick],
-        "demo_cleaner": next((c for c in cleaners if c.id == DEMO_CLEANER_ID and not c.is_sick), None),
+        **guide_context(engine, rows, cleaners, day, now),
         "skill_labels": SKILL_LABELS,
         "scoring_rules": scoring_rules(),
         "log": db.load_log(engine, LOG_ENTRIES_SHOWN),
     }
 
 
+def guide_context(
+    engine: Engine, rows: list[ShiftRow], cleaners: list[Cleaner], day: date, now: datetime
+) -> dict:
+    """The step strip, the red banner and the demo hint (which day to mark the demo cleaner sick)."""
+    open_rows = [r for r in rows if r.needs_attention]
+    demo_cleaner = next((c for c in cleaners if c.id == DEMO_CLEANER_ID), None)
+    demo_day = None
+    if demo_cleaner:
+        demo_day = next_demo_day(demo_cleaner, db.load_shifts_for_cleaner(engine, demo_cleaner.id), now)
+    return {
+        "next_open": open_rows[0] if open_rows else None,
+        "summary": summarize_day(rows),
+        "step": current_step(rows),
+        "sick_cleaners": [c for c in cleaners if c.is_sick_on(day)],
+        "demo_cleaner": demo_cleaner if demo_day else None,
+        "demo_day": demo_day,
+        "demo_day_text": relative_day(demo_day, now.date()) if demo_day else "",
+        "demo_day_short": short_date(demo_day) if demo_day else "",
+    }
+
+
+def start_new_week_if_needed(engine: Engine, today: date) -> None:
+    """The demo data covers this week and the next. When a new week starts, load it fresh."""
+    if db.data_is_from_an_old_week(engine, today):
+        reset_demo(engine, "Uusi viikko alkoi: demon vuorot ladattu uudelleen.")
+
+
 # Each action reads the revision first, then the data, and saves with that revision
 # (see db.save_plan). Shift actions also check the version the page showed.
 
-def mark_cleaner_sick(engine: Engine, cleaner_id: int) -> None:
+def mark_cleaner_sick(engine: Engine, cleaner_id: int, day: date) -> date:
+    """Mark the cleaner sick for that day. Returns the day, for the redirect."""
     revision = db.load_revision(engine)
     cleaner = get_cleaner(engine, cleaner_id)
-    raise_if(f"{cleaner.name} on jo merkitty sairaaksi." if cleaner.is_sick else None)
-    shifts = db.load_shifts_for_day(engine, local_today())
-    plan = plan_sickness(cleaner, db.load_cleaners(engine), db.load_sites(engine), shifts)
+    now = clock.local_now()
+    raise_if(sickness_problem(cleaner, day, now.date()), back_url=f"/?day={day.isoformat()}")
+    shifts = db.load_shifts_for_week(engine, day)
+    plan = plan_sickness(cleaner, day, now, db.load_cleaners(engine), db.load_sites(engine), shifts)
     save(engine, plan, revision)
+    return day
 
 
 def shift_detail(
-    row: ShiftRow, cleaners: list[Cleaner], day_shifts: list[Shift]
+    row: ShiftRow, cleaners: list[Cleaner], week_shifts: list[Shift], now: datetime
 ) -> ShiftDetail | PendingDetail:
     """What the drawer shows for the clicked shift, depending on its status."""
     if row.shift.status in PENDING_STATUSES:
         return pending_detail(row, cleaners)
     shift, site = row.shift, row.site
-    result = find_replacement_candidates(shift, site, cleaners, day_shifts)
+    result = find_replacement_candidates(shift, site, cleaners, week_shifts)
     if result.has_candidates:
         suggestions = []
     else:
-        suggestions = suggest_time_slots(shift, site, cleaners, day_shifts, earliest_start(planning_now()))
+        suggestions = suggest_time_slots(shift, site, cleaners, week_shifts, earliest_start(now))
     return ShiftDetail(row, result, suggestions, cancellation_draft(shift, site))
 
 
@@ -204,45 +245,49 @@ def pending_detail(row: ShiftRow, cleaners: list[Cleaner]) -> PendingDetail:
 
 def offer_shift(
     engine: Engine, shift_id: int, version: int, cleaner_id: int, new_start_hhmm: str | None = None
-) -> None:
-    """Offer an open shift to a replacement, optionally at another time."""
+) -> date:
+    """Offer an open shift to a replacement, optionally at another time. Returns the shift's day."""
     revision = db.load_revision(engine)
     shift = get_current_shift(engine, shift_id, version)
     new_cleaner = get_cleaner(engine, cleaner_id)
-    shifts = db.load_shifts_for_day(engine, shift.start.date())
+    shifts = db.load_shifts_for_week(engine, shift.start.date())
     new_start = parse_time_on_day(new_start_hhmm, shift) if new_start_hhmm else None
     if new_start:
-        raise_if(reschedule_problem(shift, new_start, new_cleaner, shifts, earliest_start(planning_now())))
+        raise_if(reschedule_problem(shift, new_start, new_cleaner, shifts, earliest_start(clock.local_now())))
     else:
         raise_if(offer_problem(shift, new_cleaner, shifts))
     cleaners, sites = db.load_cleaners(engine), db.load_sites(engine)
     plan = plan_offer(shift, new_cleaner, cleaners, sites, shifts, new_start=new_start)
     save(engine, plan, revision)
+    return shift.start.date()
 
 
-def record_cleaner_answer(engine: Engine, shift_id: int, version: int, accepted: bool) -> None:
+def record_cleaner_answer(engine: Engine, shift_id: int, version: int, accepted: bool) -> date:
     revision = db.load_revision(engine)
     shift = get_current_shift(engine, shift_id, version)
     raise_if(answer_problem(shift, OFFERED))
-    shifts = db.load_shifts_for_day(engine, shift.start.date())
+    shifts = db.load_shifts_for_week(engine, shift.start.date())
     plan = plan_cleaner_answer(shift, accepted, db.load_cleaners(engine), db.load_sites(engine), shifts)
     save(engine, plan, revision)
+    return shift.start.date()
 
 
-def record_client_answer(engine: Engine, shift_id: int, version: int, answer: str) -> None:
+def record_client_answer(engine: Engine, shift_id: int, version: int, answer: str) -> date:
     revision = db.load_revision(engine)
     shift = get_current_shift(engine, shift_id, version)
     raise_if(answer_problem(shift, CLIENT_PENDING))
-    shifts = db.load_shifts_for_day(engine, shift.start.date())
+    shifts = db.load_shifts_for_week(engine, shift.start.date())
     plan = plan_client_answer(shift, answer, db.load_cleaners(engine), db.load_sites(engine), shifts)
     save(engine, plan, revision)
+    return shift.start.date()
 
 
-def cancel_shift(engine: Engine, shift_id: int, version: int) -> None:
+def cancel_shift(engine: Engine, shift_id: int, version: int) -> date:
     revision = db.load_revision(engine)
     shift = get_current_shift(engine, shift_id, version)
     raise_if(cancellation_problem(shift))
     save(engine, plan_cancellation(shift, get_site(engine, shift.site_id)), revision)
+    return shift.start.date()
 
 
 def parse_time_on_day(hhmm: str, shift: Shift) -> datetime:
@@ -253,6 +298,7 @@ def parse_time_on_day(hhmm: str, shift: Shift) -> datetime:
         raise ActionError(400, "Virheellinen kellonaika.") from None
 
 
-def reset_demo(engine: Engine) -> None:
-    db.reset_demo_data(engine)
-    db.add_log(engine, local_now(), "Demo nollattu: tämän päivän vuorot ladattu uudelleen.")
+def reset_demo(engine: Engine, message: str = "Demo nollattu: vuorot ladattu uudelleen.") -> None:
+    now = clock.local_now()
+    db.reset_demo_data(engine, now.date())
+    db.add_log(engine, now, message)

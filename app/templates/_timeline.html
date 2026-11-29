@@ -27,10 +27,10 @@
      sick cleaner's row as red/orange links until someone takes them. #}
   {% for lane in timeline.lanes %}
   {% set c = lane.cleaner_row.cleaner %}
-  <div class="tl-row {% if c.is_sick %}tl-sick{% endif %}">
-    <a class="tl-label tl-label-link" href="/?cleaner={{ c.id }}" title="Avaa {{ c.name }}">
+  <div class="tl-row {% if lane.cleaner_row.is_sick %}tl-sick{% endif %}">
+    <a class="tl-label tl-label-link" href="/?day={{ day }}&cleaner={{ c.id }}" title="Avaa {{ c.name }}">
       <strong>{{ c.name }}</strong>
-      {% if c.is_sick %}
+      {% if lane.cleaner_row.is_sick %}
       <span class="badge badge-sick">Sairas</span>
       {% else %}
       <span class="muted">{{ '%g' % lane.cleaner_row.week_hours }} / {{ '%g' % c.max_weekly_hours }} h</span>
@@ -44,7 +44,7 @@
         {% if bar.row.needs_attention %}
         <a class="bar bar-{{ bar.kind }} {% if selected and selected.shift.id == bar.row.shift.id %}bar-selected{% endif %}"
            style="left: {{ bar.left }}%; width: {{ bar.width }}%"
-           href="/?shift={{ bar.row.shift.id }}" title="{{ bar_label(bar) }} – avaa">{{ bar_text(bar) }}</a>
+           href="/?day={{ day }}&shift={{ bar.row.shift.id }}" title="{{ bar_label(bar) }} – avaa">{{ bar_text(bar) }}</a>
         {% else %}
         <span class="bar bar-{{ bar.kind }}" style="left: {{ bar.left }}%; width: {{ bar.width }}%"
               title="{{ bar_label(bar) }}">{{ bar_text(bar) }}</span>
@@ -58,7 +58,7 @@
 </div>
 
 <p class="tl-legend muted small">
-  {% for kind, label in [("scheduled", "vuoro"), ("offered", "odottaa vastausta"), ("reassigned", "sijainen / siirretty"),
+  {% for kind, label in [("scheduled", "vuoro"), ("in_progress", "käynnissä"), ("done", "tehty"), ("offered", "odottaa vastausta"), ("reassigned", "sijainen / siirretty"),
                          ("needs_replacement", "tarvitsee sijaisen"), ("no_candidates", "ei sijaista"), ("ghost", "peruttu")] %}
   <span class="legend-item"><span class="legend-swatch bar-{{ kind }}"></span>{{ label }}</span>
   {% endfor %}

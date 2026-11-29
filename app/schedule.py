@@ -1,9 +1,22 @@
-"""Builds the 'today' view from plain data. Pure functions, no DB or HTTP."""
+"""Builds the day view from plain data. Pure functions, no DB or HTTP."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
 
-from app.models import HANDLED_STATUSES, OPEN_STATUSES, PENDING_STATUSES, STATUS_LABELS, Cleaner, Shift, Site
+from app.dates import short_date, week_start
+from app.models import (
+    DONE,
+    HANDLED_STATUSES,
+    IN_PROGRESS,
+    OPEN_STATUSES,
+    PENDING_STATUSES,
+    PROGRESS_LABELS,
+    STATUS_LABELS,
+    WORKED_STATUSES,
+    Cleaner,
+    Shift,
+    Site,
+)
 from app.ranking import weekly_hours
 
 
@@ -12,19 +25,31 @@ class ShiftRow:
     shift: Shift
     site: Site
     cleaner: Cleaner | None
+    progress: str | None = None  # IN_PROGRESS / DONE for a worked shift, by the clock
+    locked: bool = False         # started or over: nothing can be changed any more
 
     @property
     def status_label(self) -> str:
+        if self.progress:
+            return PROGRESS_LABELS[self.progress]
         return STATUS_LABELS.get(self.shift.status, self.shift.status)
 
     @property
     def needs_attention(self) -> bool:
-        """Open (needs a replacement) or pending (needs an answer recorded)."""
-        return self.shift.status in OPEN_STATUSES or self.shift.status in PENDING_STATUSES
+        """Open (needs a replacement) or pending (needs an answer recorded), and not started yet."""
+        waiting = self.shift.status in OPEN_STATUSES or self.shift.status in PENDING_STATUSES
+        return waiting and not self.locked
 
     @property
     def cleaner_is_sick(self) -> bool:
-        return self.cleaner is not None and self.cleaner.is_sick
+        return self.cleaner is not None and self.cleaner.is_sick_on(self.shift.start.date())
+
+
+def shift_progress(shift: Shift, now: datetime) -> str | None:
+    """A worked shift is in progress between start and end, then done. Others have no progress."""
+    if shift.status not in WORKED_STATUSES or shift.start > now:
+        return None
+    return DONE if shift.end <= now else IN_PROGRESS
 
 
 @dataclass
@@ -38,20 +63,27 @@ class DaySummary:
 class CleanerRow:
     cleaner: Cleaner
     week_hours: float
+    is_sick: bool = False  # on the day shown
 
 
-def build_cleaner_rows(cleaners: list[Cleaner], shifts: list[Shift]) -> list[CleanerRow]:
-    """Each cleaner with this week's hours, by name (a stable order for the timeline rows)."""
-    rows = [CleanerRow(c, weekly_hours(c, shifts)) for c in cleaners]
+def build_cleaner_rows(cleaners: list[Cleaner], week_shifts: list[Shift], day: date) -> list[CleanerRow]:
+    """Each cleaner with the week's hours, by name (a stable order for the timeline rows)."""
+    rows = [CleanerRow(c, weekly_hours(c, week_shifts), c.is_sick_on(day)) for c in cleaners]
     return sorted(rows, key=lambda r: r.cleaner.name)
 
 
-def build_day_rows(shifts: list[Shift], sites: list[Site], cleaners: list[Cleaner]) -> list[ShiftRow]:
-    """Join each shift with its site and cleaner, ordered by start time."""
+def build_day_rows(
+    shifts: list[Shift], sites: list[Site], cleaners: list[Cleaner], now: datetime | None = None
+) -> list[ShiftRow]:
+    """Join each shift with its site and cleaner, ordered by start time. With `now`, shifts
+    that have started are locked and worked ones show their progress."""
     sites_by_id = {s.id: s for s in sites}
     cleaners_by_id = {c.id: c for c in cleaners}
     rows = [
-        ShiftRow(shift=s, site=sites_by_id[s.site_id], cleaner=cleaners_by_id.get(s.cleaner_id))
+        ShiftRow(
+            shift=s, site=sites_by_id[s.site_id], cleaner=cleaners_by_id.get(s.cleaner_id),
+            progress=shift_progress(s, now) if now else None, locked=now is not None and s.start <= now,
+        )
         for s in shifts
     ]
     return sorted(rows, key=lambda r: (r.shift.start, r.site.name))
@@ -63,14 +95,6 @@ def summarize_day(rows: list[ShiftRow]) -> DaySummary:
         site_count=len({r.site.id for r in rows}),
         attention_count=sum(r.needs_attention for r in rows),
     )
-
-
-FINNISH_WEEKDAYS = ["maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai", "sunnuntai"]
-
-
-def finnish_date(day: date) -> str:
-    """E.g. 'maanantai 30.11.2026'."""
-    return f"{FINNISH_WEEKDAYS[day.weekday()]} {day.day}.{day.month}.{day.year}"
 
 
 def current_step(rows: list[ShiftRow]) -> int:
@@ -101,3 +125,56 @@ def select_cleaner(
     if cleaner_row is None:
         return None
     return CleanerDetail(cleaner_row, [r for r in rows if r.shift.cleaner_id == cleaner_id])
+
+
+# --- day navigation and the demo hint ------------------------------------------
+
+@dataclass
+class DayTab:
+    day: date
+    label: str       # "ti 1.12."
+    is_today: bool
+    is_past: bool    # read-only
+    attention: int   # shifts that still need action that day
+
+
+@dataclass
+class WeekNav:
+    tabs: list[DayTab]
+    previous_week: date | None  # Monday to link to, or None outside the demo data
+    next_week: date | None
+
+
+def count_attention_by_day(rows: list[ShiftRow]) -> dict[date, int]:
+    counts: dict[date, int] = {}
+    for row in rows:
+        if row.needs_attention:
+            counts[row.shift.start.date()] = counts.get(row.shift.start.date(), 0) + 1
+    return counts
+
+
+def build_week_nav(viewed: date, today: date, week_rows: list[ShiftRow], first: date, last: date) -> WeekNav:
+    """Tabs for the viewed day's week, with links to the weeks next to it inside [first, last]."""
+    monday = week_start(viewed)
+    attention = count_attention_by_day(week_rows)
+    tabs = [
+        DayTab(d, short_date(d), d == today, d < today, attention.get(d, 0))
+        for d in (monday + timedelta(days=i) for i in range(7))
+    ]
+    previous_week, next_week = monday - timedelta(weeks=1), monday + timedelta(weeks=1)
+    return WeekNav(
+        tabs=tabs,
+        previous_week=previous_week if previous_week >= week_start(first) else None,
+        next_week=next_week if next_week <= last else None,
+    )
+
+
+def next_demo_day(cleaner: Cleaner, cleaner_shifts: list[Shift], now: datetime) -> date | None:
+    """First day the demo cleaner can be marked sick with the whole scenario still ahead:
+    not sick yet, and none of their shifts that day has started."""
+    days = sorted({s.start.date() for s in cleaner_shifts if s.start.date() >= now.date()})
+    for day in days:
+        that_day = [s for s in cleaner_shifts if s.start.date() == day]
+        if not cleaner.is_sick_on(day) and all(s.start > now for s in that_day):
+            return day
+    return None

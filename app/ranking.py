@@ -54,13 +54,12 @@ def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datet
 
 
 def weekly_hours(cleaner: Cleaner, shifts: list[Shift]) -> float:
-    """Hours this week: earlier days plus today's shifts the cleaner will work.
+    """The cleaner's hours in `shifts`, which the caller gives as one week's shifts (Mon–Sun).
 
     Only covered shifts count: the sick cleaner will not work their open
     shifts, and nobody works a cancelled one.
     """
-    today = sum(s.hours for s in shifts if s.cleaner_id == cleaner.id and s.status in COVERED_STATUSES)
-    return cleaner.hours_before_today + today
+    return sum(s.hours for s in shifts if s.cleaner_id == cleaner.id and s.status in COVERED_STATUSES)
 
 
 def hours_after_taking(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) -> float:
@@ -87,7 +86,7 @@ def find_overlapping_shift(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) 
 
 def exclusion_reason(cleaner: Cleaner, shift: Shift, shifts: list[Shift]) -> str | None:
     """Return why the cleaner cannot take the shift, or None if they can."""
-    if cleaner.is_sick:
+    if cleaner.is_sick_on(shift.start.date()):
         return "sairaana"
     if cleaner.id == shift.cleaner_id:
         return "vuoron alkuperäinen tekijä"
@@ -154,6 +153,8 @@ def find_replacement_candidates(
     shift: Shift, site: Site, cleaners: list[Cleaner], shifts: list[Shift]
 ) -> RankingResult:
     """Split cleaners into excluded and ranked candidates (best first).
+
+    `shifts` are the shift's whole week (Mon–Sun): needed for overlaps and weekly hours.
 
     Ties are broken by fewer weekly hours, then by name, so the order is stable.
     """

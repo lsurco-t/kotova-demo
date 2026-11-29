@@ -2,6 +2,7 @@
 
 import logging
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -11,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import db, services
+from app import clock, db, services
 from app.services import ActionError
 from app.workflow import CLIENT_ANSWERS
 
@@ -27,7 +28,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         logger.info("Database: %s", db.describe_database(engine))
-        db.init_db(engine)
+        db.init_db(engine, clock.local_today())
         yield
 
     app = FastAPI(title="Siivousvuorot demo", lifespan=lifespan)
@@ -50,26 +51,28 @@ def register_routes(app: FastAPI) -> None:
     app.add_api_route("/demo/reset", reset_demo, methods=["POST"])
 
 
-def back_to_front_page() -> RedirectResponse:
+def back_to_day(day: date) -> RedirectResponse:
     # 303 makes the browser follow with GET, so a refresh does not repeat the POST.
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse(f"/?day={day.isoformat()}", status_code=303)
 
 
-def back_to_shift(shift_id: int) -> RedirectResponse:
+def back_to_shift(shift_id: int, day: date) -> RedirectResponse:
     """After an offer, keep the drawer open: the next step is sending the message and recording the answer."""
-    return RedirectResponse(f"/?shift={shift_id}", status_code=303)
+    return RedirectResponse(f"/?day={day.isoformat()}&shift={shift_id}", status_code=303)
 
 
 # --- routes --------------------------------------------------------------
 
-def today_view(request: Request, shift: int | None = None, cleaner: int | None = None) -> HTMLResponse:
-    context = services.today_page(request.app.state.engine, shift_id=shift, cleaner_id=cleaner)
+def today_view(
+    request: Request, day: date | None = None, shift: int | None = None, cleaner: int | None = None
+) -> HTMLResponse:
+    context = services.today_page(request.app.state.engine, day=day, shift_id=shift, cleaner_id=cleaner)
     return templates.TemplateResponse(request, "today.html", context)
 
 
-def mark_sick(request: Request, cleaner_id: int) -> RedirectResponse:
-    services.mark_cleaner_sick(request.app.state.engine, cleaner_id)
-    return back_to_front_page()
+def mark_sick(request: Request, cleaner_id: int, day: Annotated[date, Form()]) -> RedirectResponse:
+    """Mark the cleaner sick for one day (the form sends the day shown)."""
+    return back_to_day(services.mark_cleaner_sick(request.app.state.engine, cleaner_id, day))
 
 
 # Every shift form sends `version`: the shift version the page showed (see Shift.version).
@@ -80,8 +83,8 @@ def assign(
     request: Request, shift_id: int, version: Version, cleaner_id: Annotated[int, Form()]
 ) -> RedirectResponse:
     """Offer the shift to a replacement at its own time."""
-    services.offer_shift(request.app.state.engine, shift_id, version, cleaner_id)
-    return back_to_shift(shift_id)
+    day = services.offer_shift(request.app.state.engine, shift_id, version, cleaner_id)
+    return back_to_shift(shift_id, day)
 
 
 def reschedule(
@@ -89,32 +92,30 @@ def reschedule(
     cleaner_id: Annotated[int, Form()],
 ) -> RedirectResponse:
     """Offer the shift to a replacement at another time."""
-    services.offer_shift(request.app.state.engine, shift_id, version, cleaner_id, start)
-    return back_to_shift(shift_id)
+    day = services.offer_shift(request.app.state.engine, shift_id, version, cleaner_id, start)
+    return back_to_shift(shift_id, day)
 
 
 def cleaner_answer(
     request: Request, shift_id: int, version: Version, answer: Annotated[Literal["yes", "no"], Form()]
 ) -> RedirectResponse:
-    services.record_cleaner_answer(request.app.state.engine, shift_id, version, accepted=answer == "yes")
-    return back_to_front_page()
+    engine = request.app.state.engine
+    return back_to_day(services.record_cleaner_answer(engine, shift_id, version, accepted=answer == "yes"))
 
 
 def client_answer(
     request: Request, shift_id: int, version: Version, answer: Annotated[Literal[CLIENT_ANSWERS], Form()]
 ) -> RedirectResponse:
-    services.record_client_answer(request.app.state.engine, shift_id, version, answer)
-    return back_to_front_page()
+    return back_to_day(services.record_client_answer(request.app.state.engine, shift_id, version, answer))
 
 
 def cancel(request: Request, shift_id: int, version: Version) -> RedirectResponse:
-    services.cancel_shift(request.app.state.engine, shift_id, version)
-    return back_to_front_page()
+    return back_to_day(services.cancel_shift(request.app.state.engine, shift_id, version))
 
 
 def reset_demo(request: Request) -> RedirectResponse:
     services.reset_demo(request.app.state.engine)
-    return back_to_front_page()
+    return RedirectResponse("/", status_code=303)
 
 
 # --- error pages ---------------------------------------------------------

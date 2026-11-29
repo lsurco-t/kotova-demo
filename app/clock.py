@@ -1,9 +1,12 @@
-"""Current time in Finland. The server may run in UTC, the cleaners do not."""
+"""Current time in Finland. The server may run in UTC, the cleaners do not.
+
+Other modules call `clock.local_now()` (not a copied import), so tests can set the time.
+"""
 
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from app.config import DEMO_TIME, TIMEZONE
+from app.config import TIMEZONE
 
 
 def local_now() -> datetime:
@@ -13,11 +16,3 @@ def local_now() -> datetime:
 
 def local_today() -> date:
     return local_now().date()
-
-
-def planning_now() -> datetime:
-    """"Now" for planning decisions (which times are still possible). Fixed in the demo,
-    see config.DEMO_TIME. Log entries still use the real time."""
-    if DEMO_TIME is None:
-        return local_now()
-    return datetime.combine(local_today(), DEMO_TIME)

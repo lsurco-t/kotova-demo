@@ -1,13 +1,17 @@
 """End-to-end flow through the web routes, using the seed data.
 
-Seed: Matti (id 1) has shift 1 (06:00, no candidates) and shift 10 (15:00, Aino is best).
+The clock is Tuesday 1.12.2026 05:30 (see conftest). Seed shift ids are day number * 100 + n,
+so Tuesday's are 1xx: Matti has 101 (06:00, no candidates) and 110 (15:00, Aino is best).
 Pekka (id 7) is free at 08:00, Mikko (id 5) is near his weekly limit.
 """
+
+from datetime import datetime
 
 from app import db
 
 MATTI, AINO, MIKKO, PEKKA = 1, 2, 5, 7
-MORNING, AFTERNOON = 1, 10
+MORNING, AFTERNOON = 101, 110
+TODAY = "2026-12-01"
 
 
 def shift_action(client, shift_id: int, action: str, data: dict | None = None, **kwargs):
@@ -17,8 +21,9 @@ def shift_action(client, shift_id: int, action: str, data: dict | None = None, *
 
 
 def mark_matti_sick(client) -> None:
-    response = client.post(f"/cleaners/{MATTI}/sick", follow_redirects=False)
+    response = client.post(f"/cleaners/{MATTI}/sick", data={"day": TODAY}, follow_redirects=False)
     assert response.status_code == 303
+    assert response.headers["location"] == f"/?day={TODAY}"
 
 
 # --- front page ---------------------------------------------------------------
@@ -39,8 +44,9 @@ def test_timeline_bars_show_time_and_area_under_the_site(client):
 
 def test_front_page_shows_guide_and_quick_demo_button(client):
     page = client.get("/").text
-    assert "Kokeile: Matti Virtanen soitti aamulla sairaaksi." in page
-    assert "Merkitse Matti sairaaksi" in page
+    assert "Kokeile: Matti Virtanen ilmoitti olevansa sairaana tänään." in page
+    assert "Merkitse Matti sairaaksi (ti 1.12.)" in page
+    assert f'name="day" value="{TODAY}"' in page
     assert "Ei muutoksia vielä." in page
 
 
@@ -76,7 +82,7 @@ def test_after_marking_sick_guide_links_to_first_open_shift(client):
     mark_matti_sick(client)
     page = client.get("/").text
     assert 'class="drawer"' not in page
-    assert f'href="/?shift={MORNING}">Ratkaise seuraava' in page
+    assert f'href="/?day={TODAY}&shift={MORNING}">Ratkaise seuraava' in page
 
 
 def test_after_marking_sick_guide_turns_into_red_alert_naming_the_sick_cleaner(client):
@@ -85,7 +91,7 @@ def test_after_marking_sick_guide_turns_into_red_alert_naming_the_sick_cleaner(c
     page = client.get("/").text
     assert "guide-alert" in page
     assert "Poikkeustilanne: 2 vuoroa vaatii toimia." in page
-    assert "Matti Virtanen sairastui." in page
+    assert "Matti Virtanen on sairaana." in page
 
 
 def test_timeline_shows_now_line_at_demo_clock(client):
@@ -96,15 +102,15 @@ def test_timeline_shows_now_line_at_demo_clock(client):
 
 def test_marking_sick_twice_is_rejected(client):
     mark_matti_sick(client)
-    response = client.post(f"/cleaners/{MATTI}/sick")
+    response = client.post(f"/cleaners/{MATTI}/sick", data={"day": TODAY})
     assert response.status_code == 409
     assert "on jo merkitty sairaaksi" in response.text
 
 
 def test_sick_cleaner_hours_drop_after_marking_sick(client):
-    assert "29 / 37.5 h" in client.get(f"/?cleaner={MATTI}").text  # Matti: 22 + 4 + 3
+    assert "35 / 37.5 h" in client.get(f"/?cleaner={MATTI}").text  # Matti: 5 days × 7 h
     mark_matti_sick(client)
-    assert "22 / 37.5 h" in client.get(f"/?cleaner={MATTI}").text
+    assert "28 / 37.5 h" in client.get(f"/?cleaner={MATTI}").text  # Tuesday's 7 h are open now
 
 
 # --- selecting and resolving a shift ---------------------------------------------
@@ -132,12 +138,12 @@ def test_offering_a_shift_waits_for_the_cleaner(client):
     mark_matti_sick(client)
     response = shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO}, follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == f"/?shift={AFTERNOON}"  # drawer stays open for the next step
+    assert response.headers["location"] == f"/?day={TODAY}&shift={AFTERNOON}"  # drawer stays open
     page = client.get(response.headers["location"]).text
     assert "Odottaa siivoojaa" in page
-    assert "voisitko ottaa tänään vuoron: Aviapoliksen hotelli" in page  # message to Aino
+    assert "voisitko ottaa vuoron ti 1.12.: Aviapoliksen hotelli" in page  # message to Aino
     assert "Tekstiviesti: Aino Korhonen" in page and 'href="sms:?&amp;body=Hei%20Aino' in page
-    assert "Aviapoliksen hotelli 15:00–18:00: tarjottu – Aino Korhonen." in page
+    assert "Aviapoliksen hotelli ti 1.12. 15:00–18:00: tarjottu – Aino Korhonen." in page
 
 
 def test_cleaner_yes_confirms_replacement(client):
@@ -145,7 +151,9 @@ def test_cleaner_yes_confirms_replacement(client):
     shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
     assert shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "yes"}).status_code == 200
     page = client.get("/").text
-    assert "Aviapoliksen hotelli 15:00–18:00: Aino Korhonen hyväksyi. Matti Virtanen → Aino Korhonen." in page
+    log_line = "Aviapoliksen hotelli ti 1.12. 15:00–18:00: Aino Korhonen hyväksyi. "
+    log_line += "Matti Virtanen → Aino Korhonen."
+    assert log_line in page
 
 
 def test_cleaner_no_reopens_shift_and_excludes_them(client):
@@ -155,7 +163,7 @@ def test_cleaner_no_reopens_shift_and_excludes_them(client):
     drawer = client.get(f"/?shift={AFTERNOON}").text
     assert "Aino Korhonen kieltäytyi. Vuoro on taas avoin." in drawer
     assert "kieltäytyi tästä vuorosta" in drawer  # Aino is now in "Pois suljetut"
-    assert "Tarjoa vuoro: Hanna Koskinen" in drawer
+    assert "Tarjoa vuoro: Pekka Heikkinen" in drawer  # next best after Aino
 
 
 def test_invalid_answer_returns_clear_400(client):
@@ -215,7 +223,7 @@ def test_client_accepts_moved_shift(client):
     offer_move_to_pekka_and_accept(client)
     shift_action(client, MORNING, "client-answer", {"answer": "accept"})
     page = client.get("/").text
-    assert "Tikkurilan logistiikkakeskus: asiakas hyväksyi uuden ajan klo 08:00–12:00." in page
+    assert "Tikkurilan logistiikkakeskus ti 1.12.: asiakas hyväksyi uuden ajan klo 08:00–12:00." in page
     assert "bar-rescheduled" in page
 
 
@@ -224,7 +232,7 @@ def test_client_does_not_want_the_service_cancels_shift(client):
     shift_action(client, MORNING, "client-answer", {"answer": "cancel"})
     page = client.get("/").text
     assert "asiakas ei halua uutta aikaa, vuoro peruttu." in page
-    assert "27.5 / 37.5 h" in page  # Pekka's reserved hours are freed again
+    assert "12.5 / 20 h" in page  # Pekka's reserved hours are freed again
 
 
 def test_client_wants_original_time_reopens_shift(client):
@@ -253,7 +261,7 @@ def test_cancelling_open_shift_marks_it_cancelled(client):
     assert shift_action(client, MORNING, "cancel", follow_redirects=False).status_code == 303
     page = client.get("/").text
     assert 'class="bar bar-ghost"' in page  # stays in Matti's row as a grey ghost
-    assert "Tikkurilan logistiikkakeskus 06:00–10:00 peruttu, asiakkaalle ilmoitettu." in page
+    assert "Tikkurilan logistiikkakeskus ti 1.12. 06:00–10:00 peruttu, asiakkaalle ilmoitettu." in page
 
 
 def test_cancelling_covered_shift_is_rejected(client):
@@ -271,7 +279,7 @@ def test_guide_reaches_step_three_when_all_shifts_are_handled(client):
 # --- errors and reset ----------------------------------------------------------------
 
 def test_unknown_cleaner_returns_clear_404(client):
-    response = client.post("/cleaners/999/sick")
+    response = client.post("/cleaners/999/sick", data={"day": TODAY})
     assert response.status_code == 404
     assert "Siivoojaa ei löytynyt." in response.text
 
@@ -328,7 +336,7 @@ def test_answer_from_outdated_page_is_not_given_to_the_next_offer(client):
     )
     assert response.status_code == 409
     assert "Vuoroa on muutettu" in response.text
-    assert f'href="/?shift={AFTERNOON}"' in response.text  # back to the shift, not the front page
+    assert f'href="/?day={TODAY}&amp;shift={AFTERNOON}"' in response.text  # back to the shift
     assert "Odottaa siivoojaa" in client.get(f"/?shift={AFTERNOON}").text  # still waiting for Hanna
 
 
@@ -347,7 +355,7 @@ def test_save_is_rejected_if_someone_saves_while_the_action_is_deciding(client, 
 
     engine = client.app.state.engine
     mark_matti_sick(client)
-    real_load = db.load_shifts_for_day
+    real_load = db.load_shifts_for_week
 
     def load_then_someone_else_saves(engine_, day):
         shifts = real_load(engine_, day)
@@ -355,9 +363,77 @@ def test_save_is_rejected_if_someone_saves_while_the_action_is_deciding(client, 
                      db.load_revision(engine_))
         return shifts
 
-    monkeypatch.setattr(db, "load_shifts_for_day", load_then_someone_else_saves)
+    monkeypatch.setattr(db, "load_shifts_for_week", load_then_someone_else_saves)
     response = shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
     monkeypatch.undo()
     assert response.status_code == 409
     assert "Joku muu tallensi muutoksen samalla hetkellä" in response.text
     assert db.load_shift(engine, AFTERNOON).cleaner_id == MATTI  # the offer was not saved
+
+
+# --- week view and the real clock ---------------------------------------------------
+
+def test_week_tabs_mark_today_and_link_to_next_week(client):
+    page = client.get("/").text
+    assert 'href="/?day=2026-12-02"' in page and "ke 2.12." in page
+    assert '<span class="day-tab-today">tänään</span>' in page
+    assert 'href="/?day=2026-12-07" title="Seuraava viikko"' in page
+
+
+def test_other_day_shows_its_own_shifts(client):
+    page = client.get("/?day=2026-12-03").text
+    assert "Torstai 3.12.2026" in page
+    assert "Tikkurilan logistiikkakeskus" in page
+
+
+def test_weekend_day_shows_empty_message(client):
+    assert "Ei vuoroja tänä päivänä." in client.get("/?day=2026-12-05").text
+
+
+def test_invalid_day_in_url_returns_clear_400(client):
+    response = client.get("/?day=huomenna")
+    assert response.status_code == 400
+    assert "Virheellinen syöte" in response.text
+
+
+def test_sickness_on_another_day_leaves_today_untouched(client):
+    response = client.post(f"/cleaners/{MATTI}/sick", data={"day": "2026-12-02"}, follow_redirects=False)
+    assert response.headers["location"] == "/?day=2026-12-02"
+    assert '<a class="bar bar-no_candidates' in client.get("/?day=2026-12-02").text
+    assert '<a class="bar bar-no_candidates' not in client.get(f"/?day={TODAY}").text
+
+
+def test_past_day_is_read_only(client):
+    page = client.get("/?day=2026-11-30").text
+    assert "Mennyt päivä: vuoroja ei voi enää muuttaa." in page
+    assert '<span class="bar bar-done"' in page  # the legend also names the class
+    assert 'action="/cleaners/' not in client.get("/?day=2026-11-30&cleaner=1").text  # no sick button
+    response = client.post(f"/cleaners/{MATTI}/sick", data={"day": "2026-11-30"})
+    assert response.status_code == 409
+    assert "Mennyttä päivää ei voi muuttaa." in response.text
+
+
+def test_started_shifts_are_in_progress_and_cannot_be_changed(client, fake_clock):
+    mark_matti_sick(client)
+    fake_clock.now = datetime(2026, 12, 1, 6, 15)  # Matti's open 06:00 shift has started
+    page = client.get("/").text
+    assert '<span class="bar bar-in_progress"' in page  # e.g. Aino's 06:00–09:00
+    assert f'href="/?day={TODAY}&shift={MORNING}"' not in page  # no longer a link
+    response = shift_action(client, MORNING, "cancel")
+    assert response.status_code == 409
+    assert "Vuoro on jo alkanut" in response.text
+
+
+def test_demo_hint_offers_tomorrow_once_todays_shifts_have_started(client, fake_clock):
+    fake_clock.now = datetime(2026, 12, 1, 12, 0)
+    page = client.get("/").text
+    assert "Kokeile: Matti Virtanen ilmoitti olevansa sairaana huomenna." in page
+    assert 'name="day" value="2026-12-02"' in page
+
+
+def test_new_week_reloads_the_demo_data(client, fake_clock):
+    mark_matti_sick(client)
+    fake_clock.now = datetime(2026, 12, 14, 7, 0)  # Monday two weeks later
+    page = client.get("/").text
+    assert "Uusi viikko alkoi: demon vuorot ladattu uudelleen." in page
+    assert "Maanantai 14.12.2026" in page and "Tikkurilan logistiikkakeskus" in page

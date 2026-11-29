@@ -23,7 +23,7 @@
       <br>{{ row.cleaner.name if row.cleaner else "–" }} sairastui
     </p>
   </div>
-  <a class="close" href="/" title="Sulje" aria-label="Sulje"
+  <a class="close" href="/?day={{ day }}" title="Sulje" aria-label="Sulje"
      hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">×</a>
 </header>
 

@@ -88,12 +88,15 @@ def make_bar(row: ShiftRow, day: date, kind: str) -> Bar:
 
 
 def bar_kind(row: ShiftRow) -> str:
-    """Colour of a bar: its status. A cancelled shift is a grey ghost nobody works.
+    """Colour of a bar: its status, or in progress / done once a worked shift has started.
+    A cancelled shift is a grey ghost nobody works.
 
     Open shifts stay in the sick cleaner's row (red/orange) until someone takes
     them; then the shift's cleaner changes and the bar moves to that row.
     """
-    return "ghost" if row.shift.status == CANCELLED else row.shift.status
+    if row.shift.status == CANCELLED:
+        return "ghost"
+    return row.progress or row.shift.status
 
 
 def build_timeline(

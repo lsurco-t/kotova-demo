@@ -5,7 +5,7 @@ ranking module can be tested without any setup.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 
 from app.config import DEFAULT_MAX_WEEKLY_HOURS
 
@@ -35,6 +35,9 @@ PENDING_STATUSES = {OFFERED, CLIENT_PENDING}
 # reserved, so nobody else can be offered the same hours.
 COVERED_STATUSES = {SCHEDULED, REASSIGNED, RESCHEDULED, OFFERED, CLIENT_PENDING}
 
+# Shifts that are (or were) worked as planned. Once started they show as in progress / done.
+WORKED_STATUSES = {SCHEDULED, REASSIGNED, RESCHEDULED}
+
 # Shifts the supervisor has finished dealing with after a sickness.
 HANDLED_STATUSES = {REASSIGNED, RESCHEDULED, CANCELLED}
 
@@ -50,6 +53,11 @@ STATUS_LABELS = {
     CANCELLED: "Peruttu",
 }
 
+# Progress of a worked shift by the clock (see schedule.shift_progress).
+IN_PROGRESS = "in_progress"
+DONE = "done"
+PROGRESS_LABELS = {IN_PROGRESS: "Käynnissä", DONE: "Tehty"}
+
 
 @dataclass
 class Cleaner:
@@ -58,11 +66,11 @@ class Cleaner:
     area: str
     skills: set[str] = field(default_factory=set)
     max_weekly_hours: float = DEFAULT_MAX_WEEKLY_HOURS
-    # Hours already worked earlier this week (before today). Today's hours are
-    # calculated from today's shifts, so there is nothing to keep in sync.
-    hours_before_today: float = 0.0
     past_site_ids: set[int] = field(default_factory=set)
-    is_sick: bool = False
+    sick_days: set[date] = field(default_factory=set)  # sickness is per day
+
+    def is_sick_on(self, day: date) -> bool:
+        return day in self.sick_days
 
 
 @dataclass
@@ -117,5 +125,6 @@ class Plan:
 
     statuses: dict[int, str]              # shift id -> new status
     message: str                          # log text
-    sick_cleaner_id: int | None = None    # cleaner to mark sick
+    sick_cleaner_id: int | None = None    # cleaner to mark sick ...
+    sick_day: date | None = None          # ... on this day
     updated_shift: Shift | None = None    # shift with new cleaner and/or time

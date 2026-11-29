@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from app import seed
 from app.escalation import (
@@ -86,11 +86,13 @@ def test_no_suggestions_when_nobody_is_ever_free():
 
 
 def test_seed_morning_shift_gets_three_suggestions_sorted_by_time():
-    cleaners, sites, shifts = seed.make_cleaners(), seed.make_sites(), seed.make_shifts()
-    cleaners[0].is_sick = True
-    shifts[0].status = NEEDS_REPLACEMENT
-    demo_now = shifts[0].start.replace(hour=5, minute=30)  # config.DEMO_TIME
-    suggestions = suggest_time_slots(shifts[0], sites[10], cleaners, shifts, earliest_start(demo_now))
+    cleaners, sites = seed.make_cleaners(), seed.make_sites()
+    week = [s for s in seed.make_shifts(date(2026, 11, 30)) if s.start < datetime(2026, 12, 7)]
+    morning = next(s for s in week if s.id == 101)  # Matti's Tuesday 06:00 shift
+    cleaners[0].sick_days = {morning.start.date()}
+    morning.status = NEEDS_REPLACEMENT
+    now = morning.start.replace(hour=5, minute=30)
+    suggestions = suggest_time_slots(morning, sites[10], cleaners, week, earliest_start(now))
     assert [f"{s.start:%H:%M} {s.candidate.cleaner.name}" for s in suggestions] == [
         "08:00 Pekka Heikkinen",
         "08:30 Ville Järvinen",

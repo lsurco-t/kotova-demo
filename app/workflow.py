@@ -5,8 +5,9 @@ saved (new shift statuses and a log message). services.py does the saving.
 """
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 
+from app.dates import short_date
 from app.escalation import moved_shift, possible_start_times, time_range
 from app.models import (
     CANCELLED,
@@ -27,9 +28,10 @@ from app.ranking import exclusion_reason, find_replacement_candidates
 
 # --- helpers ---------------------------------------------------------------
 
-def find_affected_shifts(cleaner: Cleaner, shifts: list[Shift]) -> list[Shift]:
-    """The sick cleaner's covered shifts, which now need a replacement."""
-    return [s for s in shifts if s.cleaner_id == cleaner.id and s.status in COVERED_STATUSES]
+def find_affected_shifts(cleaner: Cleaner, day: date, shifts: list[Shift], now: datetime) -> list[Shift]:
+    """The sick cleaner's covered shifts that day which have not started yet."""
+    own = [s for s in shifts if s.cleaner_id == cleaner.id and s.status in COVERED_STATUSES]
+    return [s for s in own if s.start.date() == day and s.start > now]
 
 
 def open_shift_status(shift: Shift, site: Site, cleaners: list[Cleaner], shifts: list[Shift]) -> str:
@@ -64,22 +66,49 @@ def stale_problem(shift: Shift, seen_version: int) -> str | None:
     return None
 
 
+def started_problem(shift: Shift, now: datetime) -> str | None:
+    """A shift that has started (or is over) is history: it cannot be changed any more."""
+    if shift.start <= now:
+        return "Vuoro on jo alkanut, sitä ei voi enää muuttaa."
+    return None
+
+
+def day_title(site_name: str, shift: Shift) -> str:
+    """'Aviapoliksen hotelli ti 1.12.' – log texts name the day, since the view covers two weeks."""
+    return f"{site_name} {short_date(shift.start.date())}"
+
+
 # --- sickness ----------------------------------------------------------------
 
-def plan_sickness(cleaner: Cleaner, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift]) -> Plan:
-    affected_ids = {s.id for s in find_affected_shifts(cleaner, shifts)}
+def sickness_problem(cleaner: Cleaner, day: date, today: date) -> str | None:
+    if day < today:
+        return "Mennyttä päivää ei voi muuttaa."
+    if cleaner.is_sick_on(day):
+        return f"{cleaner.name} on jo merkitty sairaaksi {short_date(day)}"
+    return None
+
+
+def plan_sickness(
+    cleaner: Cleaner, day: date, now: datetime,
+    cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift],
+) -> Plan:
+    """Mark the cleaner sick for one day. Their shifts that day which have not started get flagged."""
+    affected_ids = {s.id for s in find_affected_shifts(cleaner, day, shifts, now)}
     new_shifts = [replace(s, status=NEEDS_REPLACEMENT) if s.id in affected_ids else s for s in shifts]
-    new_cleaners = [replace(c, is_sick=True) if c.id == cleaner.id else c for c in cleaners]
+    new_cleaners = [replace(c, sick_days=c.sick_days | {day}) if c.id == cleaner.id else c for c in cleaners]
     statuses = refresh_open_statuses(new_shifts, sites, new_cleaners)
     without_candidates = sum(1 for i in affected_ids if statuses[i] == NO_CANDIDATES)
-    message = sickness_log_message(cleaner, len(affected_ids), without_candidates)
-    return Plan(statuses=changed_statuses(shifts, statuses), message=message, sick_cleaner_id=cleaner.id)
+    message = sickness_log_message(cleaner, day, len(affected_ids), without_candidates)
+    return Plan(
+        statuses=changed_statuses(shifts, statuses), message=message, sick_cleaner_id=cleaner.id, sick_day=day
+    )
 
 
-def sickness_log_message(cleaner: Cleaner, affected: int, without_candidates: int) -> str:
+def sickness_log_message(cleaner: Cleaner, day: date, affected: int, without_candidates: int) -> str:
+    sick = f"{cleaner.name} merkitty sairaaksi {short_date(day)}"
     if affected == 0:
-        return f"{cleaner.name} merkitty sairaaksi. Ei vuoroja tänään."
-    message = f"{cleaner.name} merkitty sairaaksi. {affected} vuoroa tarvitsee sijaisen."
+        return f"{sick} Ei tulevia vuoroja sinä päivänä."
+    message = f"{sick} {affected} vuoroa tarvitsee sijaisen."
     if without_candidates:
         message += f" {without_candidates} vuorolle ei löydy sijaista."
     return message
@@ -155,7 +184,7 @@ def plan_offer(
     )
     statuses = {shift.id: OFFERED, **refresh_open_statuses(with_shift(shifts, offered), sites, cleaners)}
     when = f" klo {time_range(offered.start, offered.end)}" if new_start else ""
-    site = site_of(sites, shift).name
+    site = day_title(site_of(sites, shift).name, shift)
     message = f"{site} {time_range(shift.start, shift.end)}: tarjottu{when} – {new.name}."
     return Plan(statuses=changed_statuses(shifts, statuses), message=message, updated_shift=offered)
 
@@ -178,7 +207,7 @@ def plan_cleaner_answer(
 
 def plan_cleaner_yes(shift: Shift, cleaners: list[Cleaner], sites: list[Site]) -> Plan:
     """Confirmed, or on to the client if the shift was moved to a new time."""
-    site, who = site_of(sites, shift).name, name_of(cleaners, shift.cleaner_id)
+    site, who = day_title(site_of(sites, shift).name, shift), name_of(cleaners, shift.cleaner_id)
     when = time_range(shift.start, shift.end)
     if shift.is_moved:
         message = f"{site}: {who} hyväksyi siirron klo {when}. Odotetaan asiakasta."
@@ -196,7 +225,8 @@ def plan_cleaner_no(shift: Shift, cleaners: list[Cleaner], sites: list[Site], sh
     )
     plan = reopen(declined, cleaners, sites, shifts)
     when = time_range(declined.start, declined.end)
-    plan.message = f"{site_of(sites, shift).name} {when}: {who} kieltäytyi. Vuoro on taas avoin."
+    site = day_title(site_of(sites, shift).name, shift)
+    plan.message = f"{site} {when}: {who} kieltäytyi. Vuoro on taas avoin."
     return plan
 
 
@@ -211,7 +241,7 @@ CLIENT_ANSWERS = (CLIENT_ACCEPTS, CLIENT_DECLINES_CANCEL, CLIENT_DECLINES_RESTOR
 def plan_client_answer(
     shift: Shift, answer: str, cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift]
 ) -> Plan:
-    site = site_of(sites, shift).name
+    site = day_title(site_of(sites, shift).name, shift)
     if answer == CLIENT_ACCEPTS:
         moved = f"{name_of(cleaners, shift.original_cleaner_id)} → {name_of(cleaners, shift.cleaner_id)}"
         message = f"{site}: asiakas hyväksyi uuden ajan klo {time_range(shift.start, shift.end)}. {moved}."
@@ -237,5 +267,6 @@ def cancellation_problem(shift: Shift) -> str | None:
 
 
 def plan_cancellation(shift: Shift, site: Site) -> Plan:
-    message = f"{site.name} {time_range(shift.start, shift.end)} peruttu, asiakkaalle ilmoitettu."
+    when = time_range(shift.start, shift.end)
+    message = f"{day_title(site.name, shift)} {when} peruttu, asiakkaalle ilmoitettu."
     return Plan(statuses={shift.id: CANCELLED}, message=message)

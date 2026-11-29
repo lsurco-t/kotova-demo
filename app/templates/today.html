@@ -2,7 +2,7 @@
 
 {% block topbar_extra %}
 <div class="topbar-right">
-  <span class="day">{{ day_label }} · tilanne klo {{ clock_label }}</span>
+  <span class="day">Kello {{ clock_label }}</span>
   <span class="totals">
     {{ summary.shift_count }} vuoroa ·
     <span class="{% if summary.attention_count %}totals-alert{% endif %}">{{ summary.attention_count }} vaatii toimia</span>
@@ -25,17 +25,21 @@
     {% endfor %}
   </ol>
   <div class="guide-action">
-    {% if step == 1 and demo_cleaner %}
-    <span>Kokeile: {{ demo_cleaner.name }} soitti aamulla sairaaksi.</span>
+    {% if read_only %}
+    <span>Mennyt päivä: vuoroja ei voi enää muuttaa.</span>
+    <a class="btn btn-accent" href="/">Tähän päivään →</a>
+    {% elif step == 1 and demo_cleaner %}
+    <span>Kokeile: {{ demo_cleaner.name }} ilmoitti olevansa sairaana {{ demo_day_text }}.</span>
     <form method="post" action="/cleaners/{{ demo_cleaner.id }}/sick">
-      <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi →</button>
+      <input type="hidden" name="day" value="{{ demo_day }}">
+      <button class="btn btn-accent" type="submit">Merkitse {{ demo_cleaner.name.split()[0] }} sairaaksi ({{ demo_day_short }}) →</button>
     </form>
     {% elif step == 2 and next_open %}
     <span>
       <strong>Poikkeustilanne: {{ summary.attention_count }} {{ "vuoro" if summary.attention_count == 1 else "vuoroa" }} vaatii toimia.</strong>
-      {% if sick_cleaners %}{{ sick_cleaners | map(attribute="name") | join(", ") }} {{ "sairastui" if sick_cleaners | length == 1 else "sairastuivat" }}.{% endif %}
+      {% if sick_cleaners %}{{ sick_cleaners | map(attribute="name") | join(", ") }} {{ "on" if sick_cleaners | length == 1 else "ovat" }} sairaana.{% endif %}
     </span>
-    <a class="btn btn-accent" href="/?shift={{ next_open.shift.id }}">Ratkaise seuraava →</a>
+    <a class="btn btn-accent" href="/?day={{ day }}&shift={{ next_open.shift.id }}">Ratkaise seuraava →</a>
     {% elif step == 3 %}
     <span>Kaikki vuorot hoidettu. Muutokset näkyvät lokissa.</span>
     {% else %}
@@ -66,14 +70,32 @@
      Links on the board are boosted: HTMX swaps only #board, so opening and closing
      the drawer does not reload the page. Forms are not boosted: they reload the page
      so the log, totals and guide update. --- #}
+{# --- Week tabs: plain links (full page load), so the guide, totals and log follow the day. --- #}
+<nav class="week-nav" aria-label="Päivät">
+  {% if week_nav.previous_week %}<a class="week-arrow" href="/?day={{ week_nav.previous_week }}" title="Edellinen viikko">‹</a>
+  {% else %}<span class="week-arrow week-arrow-off">‹</span>{% endif %}
+  {% for tab in week_nav.tabs %}
+  <a class="day-tab {% if tab.day == day %}day-tab-selected{% endif %} {% if tab.is_past %}day-tab-past{% endif %}"
+     href="/?day={{ tab.day }}">
+    <span>{{ tab.label }}</span>
+    {% if tab.is_today %}<span class="day-tab-today">tänään</span>{% endif %}
+    {% if tab.attention %}<span class="day-tab-count" title="{{ tab.attention }} vaatii toimia">{{ tab.attention }}</span>{% endif %}
+  </a>
+  {% endfor %}
+  {% if week_nav.next_week %}<a class="week-arrow" href="/?day={{ week_nav.next_week }}" title="Seuraava viikko">›</a>
+  {% else %}<span class="week-arrow week-arrow-off">›</span>{% endif %}
+</nav>
+
 <div id="board">
+  <h2 class="day-heading">{{ day_label | capitalize }}{% if read_only %} <span class="muted small">· mennyt päivä</span>{% endif %}</h2>
+  {% if not summary.shift_count %}<p class="muted empty-day">Ei vuoroja tänä päivänä.</p>{% endif %}
   <section class="card timeline-card"
            hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none">
     {% include "_timeline.html" %}
   </section>
 
   {% if shift_detail or cleaner_detail %}
-  <a class="backdrop" href="/" aria-label="Sulje"
+  <a class="backdrop" href="/?day={{ day }}" aria-label="Sulje"
      hx-boost="true" hx-target="#board" hx-select="#board" hx-swap="outerHTML show:none"></a>
   <aside class="drawer" role="dialog" aria-modal="true">
     {# Each detail type names its own template: open shift, waiting for an answer, or cleaner. #}

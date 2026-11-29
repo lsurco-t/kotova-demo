@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -26,6 +26,13 @@ def make_shift(shift_id: int, cleaner_id: int, start: str, end: str, site_id: in
     return Shift(shift_id, site_id, cleaner_id, t(start), t(end))
 
 
+def other_work_this_week(cleaner_id: int, hours: float) -> list[Shift]:
+    """The cleaner's other shifts this week: one block on Thursday, so it never overlaps the
+    Tuesday shifts the tests rank. Weekly hours are counted from the week's shifts."""
+    start = datetime(2026, 12, 3)
+    return [Shift(900 + cleaner_id, 9, cleaner_id, start, start + timedelta(hours=hours))] if hours else []
+
+
 # --- overlaps -----------------------------------------------------------
 
 def test_partly_overlapping_ranges_overlap():
@@ -42,9 +49,9 @@ def test_range_inside_another_overlaps():
 
 # --- weekly hours ---------------------------------------------------------
 
-def test_weekly_hours_adds_only_own_shifts_today():
-    cleaner = Cleaner(2, "B", "x", hours_before_today=10)
-    shifts = [
+def test_weekly_hours_adds_only_own_shifts_of_the_week():
+    cleaner = Cleaner(2, "B", "x")
+    shifts = other_work_this_week(2, 10) + [
         make_shift(1, 2, "06:00", "09:00"),
         make_shift(2, 2, "12:00", "14:00"),
         make_shift(3, 9, "06:00", "08:00"),
@@ -53,23 +60,29 @@ def test_weekly_hours_adds_only_own_shifts_today():
 
 
 def test_weekly_hours_ignores_open_shifts_of_sick_cleaner():
-    cleaner = Cleaner(1, "A", "x", hours_before_today=10)
+    cleaner = Cleaner(1, "A", "x")
     open_shift = Shift(1, 1, 1, t("06:00"), t("10:00"), status=NEEDS_REPLACEMENT)
     flagged = Shift(2, 1, 1, t("12:00"), t("14:00"), status=NO_CANDIDATES)
-    assert weekly_hours(cleaner, [open_shift, flagged, make_shift(3, 1, "15:00", "16:00")]) == 11
+    shifts = other_work_this_week(1, 10) + [open_shift, flagged, make_shift(3, 1, "15:00", "16:00")]
+    assert weekly_hours(cleaner, shifts) == 11
 
 
 def test_hours_after_taking_ignores_the_target_shift_owner():
-    cleaner = Cleaner(2, "B", "x", hours_before_today=10)
+    cleaner = Cleaner(2, "B", "x")
     target = make_shift(1, 2, "08:00", "10:00")  # already theirs: not counted twice
-    assert hours_after_taking(cleaner, target, [target]) == 12
+    assert hours_after_taking(cleaner, target, [target, *other_work_this_week(2, 10)]) == 12
 
 
 # --- exclusions -----------------------------------------------------------
 
 def test_excludes_sick_cleaner():
-    cleaner = Cleaner(2, "B", "x", is_sick=True)
+    cleaner = Cleaner(2, "B", "x", sick_days={DAY})
     assert exclusion_reason(cleaner, make_shift(1, 1, "08:00", "10:00"), []) == "sairaana"
+
+
+def test_sickness_on_another_day_does_not_exclude():
+    cleaner = Cleaner(2, "B", "x", sick_days={date(2026, 12, 2)})
+    assert exclusion_reason(cleaner, make_shift(1, 1, "08:00", "10:00"), []) is None
 
 
 def test_excludes_original_cleaner_of_the_shift():
@@ -93,22 +106,22 @@ def test_allows_cleaner_whose_shift_ends_when_target_starts():
 
 
 def test_excludes_cleaner_over_weekly_limit():
-    cleaner = Cleaner(2, "B", "x", max_weekly_hours=37.5, hours_before_today=36)
+    cleaner = Cleaner(2, "B", "x", max_weekly_hours=37.5)
     target = make_shift(1, 1, "08:00", "10:00")
-    reason = exclusion_reason(cleaner, target, [target])
+    reason = exclusion_reason(cleaner, target, [target, *other_work_this_week(2, 36)])
     assert reason == "viikkotunnit ylittyisivät (38 / 37.5 h)"
 
 
 def test_allows_cleaner_reaching_exactly_weekly_limit():
-    cleaner = Cleaner(2, "B", "x", max_weekly_hours=30, hours_before_today=28)
+    cleaner = Cleaner(2, "B", "x", max_weekly_hours=30)
     target = make_shift(1, 1, "08:00", "10:00")
-    assert exclusion_reason(cleaner, target, [target]) is None
+    assert exclusion_reason(cleaner, target, [target, *other_work_this_week(2, 28)]) is None
 
 
 # --- scoring --------------------------------------------------------------
 
 def test_score_gives_all_points_to_ideal_cleaner():
-    cleaner = Cleaner(2, "B", "Helsinki-keskusta", {"window"}, 37.5, 0, {1})
+    cleaner = Cleaner(2, "B", "Helsinki-keskusta", {"window"}, 37.5, {1})
     target = make_shift(1, 1, "08:00", "10:00")
     candidate = score_candidate(cleaner, target, SITE, [target])
     assert candidate.score == 3 + 3 + 2 + 2
@@ -116,9 +129,9 @@ def test_score_gives_all_points_to_ideal_cleaner():
 
 
 def test_score_zero_and_reasons_for_missing_skill_and_high_hours():
-    cleaner = Cleaner(2, "B", "Espoo", set(), 10, 8, set())
+    cleaner = Cleaner(2, "B", "Espoo", set(), 10)
     target = make_shift(1, 1, "08:00", "10:00")
-    candidate = score_candidate(cleaner, target, SITE, [target])
+    candidate = score_candidate(cleaner, target, SITE, [target, *other_work_this_week(2, 8)])
     assert candidate.score == 0
     texts = [str(r) for r in candidate.reasons]
     assert "+0 ei osaamista: ikkunanpesu" in texts
@@ -127,9 +140,9 @@ def test_score_zero_and_reasons_for_missing_skill_and_high_hours():
 
 def test_skill_ignored_when_site_needs_no_skill():
     site = Site(2, "Ei taitoa", "Espoo", "Espoo")
-    cleaner = Cleaner(2, "B", "Vantaa", {"window"}, 37.5, 30, set())
+    cleaner = Cleaner(2, "B", "Vantaa", {"window"}, 37.5)
     target = make_shift(1, 1, "08:00", "10:00", site_id=2)
-    candidate = score_candidate(cleaner, target, site, [target])
+    candidate = score_candidate(cleaner, target, site, [target, *other_work_this_week(2, 30)])
     assert candidate.score == 0
     assert not any("osaa" in str(r) for r in candidate.reasons)
 
@@ -144,10 +157,11 @@ def test_skill_ignored_when_site_needs_no_skill():
     ],
 )
 def test_hours_points_by_weekly_load(hours_before: float, points: int):
-    cleaner = Cleaner(2, "B", "Espoo", set(), 37.5, hours_before, set())
+    cleaner = Cleaner(2, "B", "Espoo", set(), 37.5)
     site = Site(2, "S", "Espoo", "Vantaa")
     target = make_shift(1, 1, "08:00", "10:00", site_id=2)
-    assert score_candidate(cleaner, target, site, [target]).score == points
+    week = [target, *other_work_this_week(2, hours_before)]
+    assert score_candidate(cleaner, target, site, week).score == points
 
 
 # --- ranking --------------------------------------------------------------
@@ -155,20 +169,21 @@ def test_hours_points_by_weekly_load(hours_before: float, points: int):
 def test_ranking_orders_by_score_then_hours_then_name():
     target = make_shift(1, 1, "08:00", "10:00")
     cleaners = [
-        Cleaner(1, "Sick", "x", is_sick=True),
-        Cleaner(2, "Low", "Espoo", set(), 37.5, 30, set()),
-        Cleaner(3, "Best", "Helsinki-keskusta", {"window"}, 37.5, 0, {1}),
-        Cleaner(4, "Bertta", "Espoo", set(), 37.5, 20, set()),
-        Cleaner(5, "Cecilia", "Espoo", set(), 37.5, 22, set()),  # same score as Bertta, more hours
+        Cleaner(1, "Sick", "x", sick_days={DAY}),
+        Cleaner(2, "Low", "Espoo", set(), 37.5),
+        Cleaner(3, "Best", "Helsinki-keskusta", {"window"}, 37.5, {1}),
+        Cleaner(4, "Bertta", "Espoo", set(), 37.5),
+        Cleaner(5, "Cecilia", "Espoo", set(), 37.5),  # same score as Bertta, more hours
     ]
-    result = find_replacement_candidates(target, SITE, cleaners, [target])
+    week = other_work_this_week(2, 30) + other_work_this_week(4, 20) + other_work_this_week(5, 22)
+    result = find_replacement_candidates(target, SITE, cleaners, [target, *week])
     assert [c.cleaner.name for c in result.candidates] == ["Best", "Bertta", "Cecilia", "Low"]
     assert [e.cleaner.name for e in result.excluded] == ["Sick"]
 
 
 def test_no_candidates_when_everyone_is_excluded():
     target = make_shift(1, 1, "08:00", "10:00")
-    cleaners = [Cleaner(1, "A", "x", is_sick=True), Cleaner(2, "B", "x", max_weekly_hours=1)]
+    cleaners = [Cleaner(1, "A", "x", sick_days={DAY}), Cleaner(2, "B", "x", max_weekly_hours=1)]
     result = find_replacement_candidates(target, SITE, cleaners, [target])
     assert not result.has_candidates
     assert len(result.excluded) == 2
@@ -183,21 +198,25 @@ def test_no_candidates_when_there_are_no_cleaners():
 
 # --- seed data demo scenarios -------------------------------------------
 
+MONDAY = date(2026, 11, 30)
+
+
 def rank_seed_shift_with_matti_sick(shift_id: int):
+    """Rank a seed shift of Tuesday (ids 1xx) with Matti sick that day, against the whole week."""
     cleaners = seed.make_cleaners()
-    cleaners[0].is_sick = True
+    cleaners[0].sick_days = {DAY}
     sites = {s.id: s for s in seed.make_sites()}
-    shifts = seed.make_shifts(DAY)
-    target = next(s for s in shifts if s.id == shift_id)
-    return find_replacement_candidates(target, sites[target.site_id], cleaners, shifts)
+    week = [s for s in seed.make_shifts(MONDAY) if s.start.date() < MONDAY + timedelta(days=7)]
+    target = next(s for s in week if s.id == shift_id)
+    return find_replacement_candidates(target, sites[target.site_id], cleaners, week)
 
 
 def test_seed_matti_morning_shift_has_no_candidates():
-    assert not rank_seed_shift_with_matti_sick(1).has_candidates
+    assert not rank_seed_shift_with_matti_sick(101).has_candidates
 
 
 def test_seed_matti_afternoon_shift_ranks_and_excludes():
-    result = rank_seed_shift_with_matti_sick(10)
+    result = rank_seed_shift_with_matti_sick(110)
     excluded = {e.cleaner.name: e.reason for e in result.excluded}
     assert "viikkotunnit" in excluded["Mikko Hämäläinen"]
     assert "viikkotunnit" in excluded["Elina Lehtonen"]
@@ -208,10 +227,10 @@ def test_seed_matti_afternoon_shift_ranks_and_excludes():
 
 
 def test_cancelled_shift_does_not_block_or_count_hours():
-    cleaner = Cleaner(2, "B", "x", max_weekly_hours=10, hours_before_today=8)
+    cleaner = Cleaner(2, "B", "x", max_weekly_hours=10)
     target = make_shift(1, 1, "08:00", "10:00")
     cancelled = Shift(2, 1, 2, t("08:00"), t("12:00"), status="cancelled")
-    assert exclusion_reason(cleaner, target, [target, cancelled]) is None
+    assert exclusion_reason(cleaner, target, [target, cancelled, *other_work_this_week(2, 8)]) is None
 
 
 def test_scoring_rules_text_matches_config_weights():
@@ -230,7 +249,7 @@ def test_scoring_rules_text_matches_config_weights():
 
 
 def test_reasons_have_short_tags_for_the_ui():
-    cleaner = Cleaner(2, "B", "Helsinki-keskusta", {"window"}, 37.5, 0, {1})
+    cleaner = Cleaner(2, "B", "Helsinki-keskusta", {"window"}, 37.5, {1})
     target = make_shift(1, 1, "08:00", "10:00")
     tags = [r.tag for r in score_candidate(cleaner, target, SITE, [target]).reasons]
     assert tags == ["kohde tuttu", "ikkunanpesu", "sama alue", "viikko 2 / 37.5 h"]

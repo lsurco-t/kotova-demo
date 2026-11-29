@@ -6,13 +6,13 @@ models.py so the rest of the app never sees database objects.
 """
 
 import os
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import (
     JSON,
-    Boolean,
     Column,
     Connection,
+    Date,
     DateTime,
     Engine,
     Float,
@@ -30,6 +30,8 @@ from sqlalchemy import (
 )
 
 from app import seed
+from app.config import DEMO_WEEKS
+from app.dates import day_bounds, week_start
 from app.models import Cleaner, LogEntry, Plan, Shift, Site
 
 DEFAULT_DATABASE_URL = "sqlite:///kotova.db"
@@ -44,9 +46,8 @@ cleaners_table = Table(
     Column("area", String, nullable=False),
     Column("skills", JSON, nullable=False),  # list of skill keys
     Column("max_weekly_hours", Float, nullable=False),
-    Column("hours_before_today", Float, nullable=False),
     Column("past_site_ids", JSON, nullable=False),  # list of site ids
-    Column("is_sick", Boolean, nullable=False, default=False),
+    Column("sick_days", JSON, nullable=False, default=list),  # list of ISO dates, e.g. "2026-12-01"
 )
 
 sites_table = Table(
@@ -95,6 +96,7 @@ app_state_table = Table(
     metadata,
     Column("id", Integer, primary_key=True),
     Column("revision", Integer, nullable=False),
+    Column("week_start", Date, nullable=False),  # Monday of the first week the demo data covers
 )
 
 
@@ -130,7 +132,7 @@ def describe_database(engine: Engine) -> str:
     return f"{url.get_backend_name()} file {url.database}"
 
 
-def init_db(engine: Engine) -> None:
+def init_db(engine: Engine, today: date) -> None:
     """Create tables and load the fake data if the database is empty.
 
     There is no migration tool: if the tables were made by an older version of
@@ -140,7 +142,7 @@ def init_db(engine: Engine) -> None:
         metadata.drop_all(engine)
     metadata.create_all(engine)
     if is_empty(engine):
-        insert_seed_data(engine)
+        insert_seed_data(engine, week_start(today))
 
 
 def schema_is_current(engine: Engine) -> bool:
@@ -154,13 +156,18 @@ def schema_is_current(engine: Engine) -> bool:
     )
 
 
-def reset_demo_data(engine: Engine) -> None:
-    """Drop everything and load fresh fake data for today. The revision keeps counting up,
-    so an action that read the data before the reset cannot be saved after it."""
+def reset_demo_data(engine: Engine, today: date) -> None:
+    """Drop everything and load fresh fake data from this week's Monday. The revision keeps
+    counting up, so an action that read the data before the reset cannot be saved after it."""
     next_revision = load_revision(engine) + 1
     metadata.drop_all(engine)
     metadata.create_all(engine)
-    insert_seed_data(engine, revision=next_revision)
+    insert_seed_data(engine, week_start(today), revision=next_revision)
+
+
+def data_is_from_an_old_week(engine: Engine, today: date) -> bool:
+    """True once a new week has started since the demo data was loaded."""
+    return load_week_start(engine) != week_start(today)
 
 
 def is_empty(engine: Engine) -> bool:
@@ -168,12 +175,12 @@ def is_empty(engine: Engine) -> bool:
         return conn.scalar(select(func.count()).select_from(cleaners_table)) == 0
 
 
-def insert_seed_data(engine: Engine, revision: int = 1) -> None:
+def insert_seed_data(engine: Engine, first_monday: date, revision: int = 1) -> None:
     with engine.begin() as conn:
-        conn.execute(insert(app_state_table).values(id=1, revision=revision))
+        conn.execute(insert(app_state_table).values(id=1, revision=revision, week_start=first_monday))
         conn.execute(insert(cleaners_table), [cleaner_to_row(c) for c in seed.make_cleaners()])
         conn.execute(insert(sites_table), [site_to_row(s) for s in seed.make_sites()])
-        conn.execute(insert(shifts_table), [shift_to_row(s) for s in seed.make_shifts()])
+        conn.execute(insert(shifts_table), [shift_to_row(s) for s in seed.make_shifts(first_monday)])
 
 
 # --- row <-> dataclass conversion ---------------------------------------
@@ -181,16 +188,16 @@ def insert_seed_data(engine: Engine, revision: int = 1) -> None:
 def cleaner_to_row(c: Cleaner) -> dict:
     return {
         "id": c.id, "name": c.name, "area": c.area, "skills": sorted(c.skills),
-        "max_weekly_hours": c.max_weekly_hours, "hours_before_today": c.hours_before_today,
-        "past_site_ids": sorted(c.past_site_ids), "is_sick": c.is_sick,
+        "max_weekly_hours": c.max_weekly_hours, "past_site_ids": sorted(c.past_site_ids),
+        "sick_days": sorted(d.isoformat() for d in c.sick_days),
     }
 
 
 def row_to_cleaner(r) -> Cleaner:
     return Cleaner(
         id=r.id, name=r.name, area=r.area, skills=set(r.skills),
-        max_weekly_hours=r.max_weekly_hours, hours_before_today=r.hours_before_today,
-        past_site_ids=set(r.past_site_ids), is_sick=r.is_sick,
+        max_weekly_hours=r.max_weekly_hours, past_site_ids=set(r.past_site_ids),
+        sick_days={date.fromisoformat(d) for d in r.sick_days},
     )
 
 
@@ -242,15 +249,42 @@ def load_sites(engine: Engine) -> list[Site]:
         return [row_to_site(r) for r in rows]
 
 
-def load_shifts_for_day(engine: Engine, day: date) -> list[Shift]:
-    start = datetime.combine(day, time.min)
+def load_shifts_between(engine: Engine, start: datetime, end: datetime) -> list[Shift]:
+    """Shifts starting at or after `start` and before `end`."""
     query = (
         select(shifts_table)
-        .where(shifts_table.c.starts_at >= start, shifts_table.c.starts_at < start + timedelta(days=1))
+        .where(shifts_table.c.starts_at >= start, shifts_table.c.starts_at < end)
         .order_by(shifts_table.c.starts_at, shifts_table.c.id)
     )
     with engine.connect() as conn:
         return [row_to_shift(r) for r in conn.execute(query)]
+
+
+def load_shifts_for_day(engine: Engine, day: date) -> list[Shift]:
+    return load_shifts_between(engine, *day_bounds(day, 1))
+
+
+def load_shifts_for_week(engine: Engine, day: date) -> list[Shift]:
+    """The whole week (Mon–Sun) of the day: weekly hours and the week view need all of it."""
+    return load_shifts_between(engine, *day_bounds(week_start(day), 7))
+
+
+def load_shifts_for_cleaner(engine: Engine, cleaner_id: int) -> list[Shift]:
+    query = (
+        select(shifts_table).where(shifts_table.c.cleaner_id == cleaner_id).order_by(shifts_table.c.starts_at)
+    )
+    with engine.connect() as conn:
+        return [row_to_shift(r) for r in conn.execute(query)]
+
+
+def load_week_start(engine: Engine) -> date | None:
+    with engine.connect() as conn:
+        return conn.scalar(select(app_state_table.c.week_start).where(app_state_table.c.id == 1))
+
+
+def demo_range(first_monday: date) -> tuple[date, date]:
+    """First and last day the demo data covers."""
+    return first_monday, first_monday + timedelta(weeks=DEMO_WEEKS, days=-1)
 
 
 def load_cleaner(engine: Engine, cleaner_id: int) -> Cleaner | None:
@@ -297,10 +331,8 @@ def save_plan(engine: Engine, plan: Plan, created_at: datetime, revision: int) -
     """
     with engine.begin() as conn:
         claim_revision(conn, revision)
-        if plan.sick_cleaner_id is not None:
-            conn.execute(
-                update(cleaners_table).where(cleaners_table.c.id == plan.sick_cleaner_id).values(is_sick=True)
-            )
+        if plan.sick_cleaner_id is not None and plan.sick_day is not None:
+            add_sick_day(conn, plan.sick_cleaner_id, plan.sick_day)
         if plan.updated_shift is not None:
             save_shift(conn, plan.updated_shift)
         update_statuses(conn, plan.statuses)
@@ -318,6 +350,12 @@ def claim_revision(conn: Connection, expected: int) -> None:
     )
     if result.rowcount != 1:
         raise ConcurrentChangeError
+
+
+def add_sick_day(conn: Connection, cleaner_id: int, day: date) -> None:
+    where = cleaners_table.c.id == cleaner_id
+    days = set(conn.scalar(select(cleaners_table.c.sick_days).where(where)) or [])
+    conn.execute(update(cleaners_table).where(where).values(sick_days=sorted(days | {day.isoformat()})))
 
 
 def changed_shift_ids(plan: Plan) -> set[int]:

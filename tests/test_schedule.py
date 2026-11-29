@@ -1,7 +1,16 @@
 from datetime import date, datetime
 
-from app.models import NEEDS_REPLACEMENT, NO_CANDIDATES, Cleaner, Shift, Site
-from app.schedule import build_day_rows, finnish_date, summarize_day
+from app.models import CANCELLED, DONE, IN_PROGRESS, NEEDS_REPLACEMENT, NO_CANDIDATES, Cleaner, Shift, Site
+from app.schedule import (
+    build_cleaner_rows,
+    build_day_rows,
+    build_week_nav,
+    next_demo_day,
+    shift_progress,
+    summarize_day,
+)
+
+DAY = date(2026, 12, 1)  # a Tuesday
 
 SITES = [Site(1, "B-kohde", "Espoo", "Espoo"), Site(2, "A-kohde", "Vantaa", "Vantaa")]
 CLEANERS = [Cleaner(1, "Matti", "Vantaa")]
@@ -37,10 +46,6 @@ def test_summary_of_empty_day_is_zero():
     assert (summary.shift_count, summary.site_count, summary.attention_count) == (0, 0, 0)
 
 
-def test_finnish_date_has_weekday_and_date():
-    assert finnish_date(date(2026, 12, 3)) == "torstai 3.12.2026"
-
-
 def test_current_step_follows_the_workflow():
     from app.models import REASSIGNED
     from app.schedule import current_step
@@ -55,8 +60,13 @@ def test_current_step_follows_the_workflow():
 
 
 def test_row_knows_when_cleaner_is_sick():
-    sick = [Cleaner(1, "Matti", "Vantaa", is_sick=True)]
+    sick = [Cleaner(1, "Matti", "Vantaa", sick_days={DAY})]
     assert build_day_rows([Shift(1, 1, 1, at(8), at(9))], SITES, sick)[0].cleaner_is_sick
+
+
+def test_row_ignores_sickness_on_another_day():
+    sick_tomorrow = [Cleaner(1, "Matti", "Vantaa", sick_days={date(2026, 12, 2)})]
+    assert not build_day_rows([Shift(1, 1, 1, at(8), at(9))], SITES, sick_tomorrow)[0].cleaner_is_sick
 
 
 def test_select_row_opens_only_shifts_needing_action():
@@ -71,18 +81,89 @@ def test_select_row_opens_only_shifts_needing_action():
 
 
 def test_cleaner_rows_are_sorted_by_name_even_when_sick():
-    from app.schedule import build_cleaner_rows
-
-    cleaners = [Cleaner(1, "Ville", "x"), Cleaner(2, "Aino", "x", is_sick=True)]
-    assert [r.cleaner.name for r in build_cleaner_rows(cleaners, [])] == ["Aino", "Ville"]
+    cleaners = [Cleaner(1, "Ville", "x"), Cleaner(2, "Aino", "x", sick_days={DAY})]
+    rows = build_cleaner_rows(cleaners, [], DAY)
+    assert [(r.cleaner.name, r.is_sick) for r in rows] == [("Aino", True), ("Ville", False)]
 
 
 def test_select_cleaner_returns_cleaner_with_todays_shifts():
-    from app.schedule import build_cleaner_rows, select_cleaner
+    from app.schedule import select_cleaner
 
     shifts = [Shift(1, 1, 1, at(8), at(9)), Shift(2, 2, 2, at(8), at(9))]
     rows = build_day_rows(shifts, SITES, CLEANERS + [Cleaner(2, "Aino", "x")])
-    detail = select_cleaner(build_cleaner_rows(CLEANERS, shifts), rows, 1)
+    detail = select_cleaner(build_cleaner_rows(CLEANERS, shifts, DAY), rows, 1)
     assert detail.cleaner_row.cleaner.name == "Matti"
     assert [r.shift.id for r in detail.shift_rows] == [1]
-    assert select_cleaner(build_cleaner_rows(CLEANERS, shifts), rows, 999) is None
+    assert select_cleaner(build_cleaner_rows(CLEANERS, shifts, DAY), rows, 999) is None
+
+
+# --- the clock: progress and locking ----------------------------------------------
+
+def test_worked_shift_is_in_progress_between_start_and_end_then_done():
+    shift = Shift(1, 1, 1, at(8), at(10))
+    assert shift_progress(shift, at(7)) is None
+    assert shift_progress(shift, at(8)) == IN_PROGRESS
+    assert shift_progress(shift, at(10)) == DONE
+
+
+def test_open_or_cancelled_shift_has_no_progress():
+    assert shift_progress(Shift(1, 1, 1, at(8), at(10), status=NEEDS_REPLACEMENT), at(11)) is None
+    assert shift_progress(Shift(1, 1, 1, at(8), at(10), status=CANCELLED), at(11)) is None
+
+
+def test_started_shift_is_locked_and_no_longer_needs_attention():
+    shifts = [Shift(1, 1, 1, at(8), at(10), status=NEEDS_REPLACEMENT), Shift(2, 1, 1, at(12), at(13))]
+    started, later = build_day_rows(shifts, SITES, CLEANERS, now=at(9))
+    assert started.locked and not started.needs_attention
+    assert not later.locked
+
+
+def test_row_label_shows_progress_once_started():
+    row = build_day_rows([Shift(1, 1, 1, at(8), at(10))], SITES, CLEANERS, now=at(11))[0]
+    assert row.status_label == "Tehty"
+
+
+# --- week tabs -----------------------------------------------------------------
+
+FIRST, LAST = date(2026, 11, 30), date(2026, 12, 13)  # two demo weeks, Mon to Sun
+
+
+def test_week_nav_shows_the_viewed_week_with_past_and_today_marked():
+    nav = build_week_nav(DAY, DAY, [], FIRST, LAST)
+    assert [t.label for t in nav.tabs][:3] == ["ma 30.11.", "ti 1.12.", "ke 2.12."]
+    assert [t.is_past for t in nav.tabs][:3] == [True, False, False]
+    assert nav.tabs[1].is_today
+
+
+def test_week_nav_counts_shifts_needing_action_per_day():
+    shifts = [Shift(1, 1, 1, at(8), at(10), status=NEEDS_REPLACEMENT)]
+    nav = build_week_nav(DAY, DAY, build_day_rows(shifts, SITES, CLEANERS, now=at(5)), FIRST, LAST)
+    assert [t.attention for t in nav.tabs][:3] == [0, 1, 0]
+
+
+def test_week_nav_links_only_to_weeks_with_demo_data():
+    this_week = build_week_nav(DAY, DAY, [], FIRST, LAST)
+    assert (this_week.previous_week, this_week.next_week) == (None, date(2026, 12, 7))
+    next_week = build_week_nav(date(2026, 12, 9), DAY, [], FIRST, LAST)
+    assert (next_week.previous_week, next_week.next_week) == (FIRST, None)
+
+
+# --- which day the demo hint offers ------------------------------------------------
+
+TOMORROW_SHIFT = Shift(2, 1, 1, datetime(2026, 12, 2, 6), datetime(2026, 12, 2, 10))
+
+def test_demo_day_is_today_while_all_of_todays_shifts_are_ahead():
+    matti = CLEANERS[0]
+    shifts = [Shift(1, 1, 1, at(6), at(10)), TOMORROW_SHIFT]
+    assert next_demo_day(matti, shifts, now=at(5)) == DAY
+
+
+def test_demo_day_moves_to_the_next_day_once_a_shift_has_started():
+    matti = CLEANERS[0]
+    shifts = [Shift(1, 1, 1, at(6), at(10)), TOMORROW_SHIFT]
+    assert next_demo_day(matti, shifts, now=at(7)) == date(2026, 12, 2)
+
+
+def test_demo_day_skips_days_the_cleaner_is_already_sick_and_can_run_out():
+    matti = Cleaner(1, "Matti", "Vantaa", sick_days={DAY})
+    assert next_demo_day(matti, [Shift(1, 1, 1, at(6), at(10))], now=at(5)) is None

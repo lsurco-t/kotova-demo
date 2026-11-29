@@ -10,6 +10,7 @@ from datetime import datetime, time, timedelta
 
 from app import config
 from app.contact import MessageDraft, email_draft, sms_draft
+from app.dates import short_date
 from app.models import Cleaner, Shift, Site
 from app.ranking import Candidate, find_replacement_candidates
 
@@ -81,9 +82,14 @@ def time_range(start: datetime, end: datetime) -> str:
     return f"{start:%H:%M}–{end:%H:%M}"
 
 
+def day_and_time(shift: Shift) -> str:
+    """E.g. 'ti 1.12. klo 06:00–10:00'."""
+    return f"{short_date(shift.start.date())} klo {time_range(shift.start, shift.end)}"
+
+
 def reschedule_message(shift: Shift, site: Site, new_start: datetime, new_end: datetime) -> str:
     return (
-        f"Hei,\n\n{site.name}: tämän päivän siivous klo {time_range(shift.start, shift.end)} "
+        f"Hei,\n\n{site.name}: siivous {day_and_time(shift)} "
         f"ei toteudu sovitusti henkilöstön sairastumisen vuoksi. "
         f"Ehdotamme uudeksi ajaksi klo {time_range(new_start, new_end)}. "
         f"Vahvistattehan, sopiiko aika.\n\nPahoittelemme muutosta.\nYstävällisin terveisin"
@@ -92,26 +98,26 @@ def reschedule_message(shift: Shift, site: Site, new_start: datetime, new_end: d
 
 def cancellation_message(shift: Shift, site: Site) -> str:
     return (
-        f"Hei,\n\n{site.name}: joudumme valitettavasti perumaan tämän päivän siivouksen "
-        f"klo {time_range(shift.start, shift.end)} henkilöstön sairastumisen vuoksi. "
+        f"Hei,\n\n{site.name}: joudumme valitettavasti perumaan siivouksen "
+        f"{day_and_time(shift)} henkilöstön sairastumisen vuoksi. "
         f"Otamme yhteyttä uuden ajan sopimiseksi.\n\nPahoittelemme muutosta.\nYstävällisin terveisin"
     )
 
 
-def reschedule_subject(site: Site) -> str:
-    return f"Siivouksen ajan muutos tänään: {site.name}"
+def reschedule_subject(shift: Shift, site: Site) -> str:
+    return f"Siivouksen ajan muutos {short_date(shift.start.date())}: {site.name}"
 
 
-def cancellation_subject(site: Site) -> str:
-    return f"Tämän päivän siivous peruttu: {site.name}"
+def cancellation_subject(shift: Shift, site: Site) -> str:
+    return f"Siivous peruttu {short_date(shift.start.date())}: {site.name}"
 
 
 def cleaner_offer_message(shift: Shift, site: Site, cleaner_name: str) -> str:
     """Offer to the replacement, e.g. as a text message."""
     first_name = cleaner_name.split()[0]
     return (
-        f"Hei {first_name},\n\nvoisitko ottaa tänään vuoron: {site.name} ({site.area}) "
-        f"klo {time_range(shift.start, shift.end)}? Vuoron tekijä on sairastunut.\n\n"
+        f"Hei {first_name},\n\nvoisitko ottaa vuoron {short_date(shift.start.date())}: {site.name} "
+        f"({site.area}) klo {time_range(shift.start, shift.end)}? Vuoron tekijä on sairastunut.\n\n"
         f"Vastaathan mahdollisimman pian. Kiitos!"
     )
 
@@ -124,8 +130,9 @@ def cleaner_offer_draft(shift: Shift, site: Site, cleaner_name: str) -> MessageD
 
 def reschedule_draft(original: Shift, site: Site, new_start: datetime, new_end: datetime) -> MessageDraft:
     text = reschedule_message(original, site, new_start, new_end)
-    return email_draft(site.contact_email, reschedule_subject(site), text)
+    return email_draft(site.contact_email, reschedule_subject(original, site), text)
 
 
 def cancellation_draft(shift: Shift, site: Site) -> MessageDraft:
-    return email_draft(site.contact_email, cancellation_subject(site), cancellation_message(shift, site))
+    text = cancellation_message(shift, site)
+    return email_draft(site.contact_email, cancellation_subject(shift, site), text)
