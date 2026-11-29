@@ -7,7 +7,7 @@ All data is invented. The UI is in Finnish, the code in English.
 
 ## The problem
 
-A cleaner calls in sick in the morning. The supervisor has to find a replacement fast,
+A cleaner calls in sick, often early in the morning or the evening before. The supervisor has to find a replacement fast,
 often by going through spreadsheets and calling people one by one.
 
 This demo helps the **supervisor**. Mark a cleaner as sick and the app:
@@ -33,10 +33,13 @@ open ──offer──► waiting for cleaner ──yes──► confirmed
 
 ## Try it
 
-1. Open the demo link.
-2. The page shows today as a timeline: one row per cleaner, each shift as a bar. Click
-   **Merkitse Matti sairaaksi →** in the guide bar. The blue bar below always shows the latest change
-   (click **Loki** for the full log).
+1. Open the demo link. It opens on today, on the real Finnish clock. The tabs above the timeline show
+   the week (this week and next are filled with Monday–Friday shifts). Past days are read-only;
+   shifts that have started show as in progress (green edge) or done (faded), and can no longer be changed.
+2. The timeline has one row per cleaner, each shift as a bar. The guide bar suggests
+   **Merkitse Matti sairaaksi (ti 1.12.) →**: today if Matti's day has not started yet, otherwise the
+   next working day, so the whole scenario is always ahead of the clock. Click it; the page jumps to
+   that day. The blue bar below always shows the latest change (click **Loki** for the full log).
 3. Matti's row turns red and his shifts turn red (nobody free) or orange (replacements exist), right
    where they are. Click **Ratkaise seuraava →** or a bar to open it in a drawer on the right:
    - **Aviapoliksen hotelli 15:00–18:00**: Aino is recommended (has worked there, knows window
@@ -51,7 +54,8 @@ open ──offer──► waiting for cleaner ──yes──► confirmed
      the address is a fake `example.com` one) and three answers (accept, keep the
      original time, cancel the service).
 4. When every shift is confirmed or cancelled, the guide shows step 3. Click any cleaner's name to see
-   their day or mark them sick. **Nollaa demo** in the top bar starts over.
+   their day or mark them sick for the day shown. A red number on a day tab shows shifts that still need
+   action that day. **Nollaa demo** in the top bar starts over.
 
 ## Run locally
 
@@ -96,12 +100,13 @@ app/
   workflow.py   pure: which shifts a sickness affects, new statuses, log texts
   escalation.py pure: other times when someone is free, message drafts
   contact.py    pure: sms: and mailto: links that open a draft in the phone's own app
-  schedule.py   pure: rows and totals for the today view
+  schedule.py   pure: rows and totals for a day, shift progress by the clock, week tabs, demo day
+  dates.py      pure: week start, Finnish date texts
   timeline.py   pure: bar positions (% of the day) and stacking for the timeline
   db.py         SQLAlchemy Core tables and queries
   models.py     plain dataclasses shared by all layers
   config.py     every tunable number (weights, limits) in one place
-  seed.py       invented cleaners, sites and today's shifts
+  seed.py       invented cleaners, sites and two weeks of weekday shifts
   templates/    Jinja2 + HTMX
 tests/          pytest
 ```
@@ -168,16 +173,20 @@ so the supervisor can see *why* someone is suggested, not just a number.
   `services.py` layer.
 - **Seed on startup.** An empty database is filled with fake data on start, so the demo works right
   after deploy with no manual steps. The data is built to show both the normal case and the
-  "no candidates" case. **Nollaa demo** reloads it for today.
+  "no candidates" case on every weekday. **Nollaa demo** reloads it, and when a new week starts the
+  data rolls over by itself (it always covers this week and the next).
 - **SQLAlchemy Core.** The same queries run on SQLite locally and PostgreSQL in production; only
   `DATABASE_URL` changes.
-- **Weekly hours are calculated, not stored.** Hours = earlier this week + today's shifts the cleaner
-  will actually work. Nothing to keep in sync when shifts move.
+- **Weekly hours are calculated, not stored.** Hours = the cleaner's planned shifts that week
+  (Monday–Sunday) that they will actually work. Nothing to keep in sync when shifts move. Ranking always
+  gets the whole week, so taking a Tuesday shift counts against the same week's limit.
+- **Sickness is per day.** Marking someone sick affects only that day's shifts that have not started;
+  a shift in progress stays as it is.
+- **The real clock, with a demo that still works at any hour.** Started shifts are locked (checked
+  again on the server, not only hidden in the UI), and suggested new times start at least an hour after
+  "now". Because the data covers two weeks and the guide picks the next day where Matti's shifts are
+  all ahead, the scenario works whether the demo is opened at 05:00 or 22:00, or on a Sunday.
 - **Finnish time.** Times use `Europe/Helsinki`, so "today" is correct even when the server runs in UTC.
-- **A fixed demo clock.** Suggested new times must start at least an hour after "now" (time to get
-  there), never in the past. With the real clock the demo would be useless in the evening, when every
-  shift is over, so the demo always plans as if it were 05:30, when the sick call comes in (shown in
-  the top bar). `DEMO_TIME = None` in `config.py` switches to the real clock. The log keeps real times.
 - **Safe with several tabs or supervisors.** Two checks stop an action from being saved on outdated
   data, and both give a clear Finnish message instead of a wrong save:
   - *Outdated page:* every shift has a `version` that goes up on each change, and each form sends the
@@ -196,7 +205,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-161 tests:
+193 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
@@ -207,11 +216,16 @@ so the supervisor can see *why* someone is suggested, not just a number.
 - `test_escalation.py`: time suggestions (nearest first, inside the working day, never before "now" + notice, one per cleaner,
   none when nobody is ever free) and client messages.
 - `test_contact.py`: `sms:` and `mailto:` links (encoding, no phone number, edited text replaces the body).
-- `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts), the "now" line.
-- `test_schedule.py`, `test_db.py`, `test_clock.py`: view rows and totals, seeding, saving and loading
-  data, shift versions and the revision check, the demo clock.
-- `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) and error
-  cases (unknown ids, invalid input, bad time, assigning an excluded cleaner) on a temporary database.
+- `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts), the "now"
+  line, in-progress and done colours.
+- `test_schedule.py`, `test_dates.py`: view rows and totals, locking started shifts, week tabs, which
+  day the demo hint offers, Finnish date texts.
+- `test_db.py`, `test_clock.py`: two weeks of seed data, sick days, saving and loading, shift versions
+  and the revision check, rolling over to a new week.
+- `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) on a fixed
+  test clock (Tuesday 05:30), then moving the clock to check started shifts, past days and the new-week
+  rollover. Error cases (unknown ids, invalid input, bad time, assigning an excluded cleaner) on a
+  temporary database.
   Also concurrency: an answer from an outdated tab, a double submit, and a simulated race where
   another save lands while an action is deciding (nothing is written).
 
@@ -226,14 +240,14 @@ headless browser (Playwright, not part of CI) at phone, tablet and desktop sizes
 Use two browser windows, A and B (or two tabs). The other window does not update by itself; the check
 is about pressing a button on a page that is already out of date.
 
-1. In **A**, click **Nollaa demo**, then **Merkitse Matti sairaaksi**.
+1. In **A**, click **Nollaa demo**, then **Merkitse Matti sairaaksi (…) →**.
 2. In **A**, click the orange **Aviapoliksen hotelli** bar, then **Tarjoa vuoro: Aino Korhonen**.
 3. In **B**, reload and click the dashed Aviapoliksen bar in Aino's row. The drawer shows
    **Aino hyväksyi / Aino kieltäytyi**. Leave it open.
-4. In **A**, click **Aino kieltäytyi**, open the shift again and click **Tarjoa vuoro: Hanna Koskinen**.
+4. In **A**, click **Aino kieltäytyi**, open the shift again and click **Tarjoa vuoro: Pekka Heikkinen**.
 5. In **B** (not reloaded), click **Aino hyväksyi**. The app refuses with "Vuoroa on muutettu…" and
-   **Näytä vuoron tilanne** shows the current state (waiting for Hanna). Without the version check,
-   this click would have been saved as Hanna's yes.
+   **Näytä vuoron tilanne** shows the current state (waiting for Pekka). Without the version check,
+   this click would have been saved as Pekka's yes.
 
 Two saves at the very same moment cannot be clicked by hand (they must arrive within milliseconds);
 that case is covered by the tests:
@@ -256,7 +270,9 @@ that case is covered by the tests:
 - **Simple scoring.** Fixed weights, chosen by hand. A real version would tune them with supervisors.
 - **No real travel times.** "Same area" is a simple match on area name, not distance or public transport.
 - **Late check-in not done.** The optional "not checked in 15 min after start" flag is not built.
-- **One day only.** The view shows today; sickness cannot be undone except by resetting the demo.
+- **Two weeks of fixed demo data.** No planning tools: shifts cannot be created or edited, there are no
+  weekend shifts, and the data reloads when a new week starts. Sick leave is marked one day at a time and
+  cannot be undone except by resetting the demo.
 - **Small screens.** On a phone the timeline still scrolls sideways (with names pinned). With many
   cleaners, a phone-first list of open shifts would be the next step.
 - **No live updates.** Another supervisor's change shows up after a reload (or as a clear error when
