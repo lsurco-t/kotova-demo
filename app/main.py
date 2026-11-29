@@ -6,7 +6,8 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, Query, Request
+from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -63,24 +64,29 @@ def back_to_shift(shift_id: int, day: date) -> RedirectResponse:
 
 # --- routes --------------------------------------------------------------
 
+# Ids are database integers: a number too big for the database gets the 400 page instead of a crash.
+IdPath = Annotated[int, PathParam(ge=1, le=db.MAX_INT)]
+IdForm = Annotated[int, Form(ge=1, le=db.MAX_INT)]
+IdQuery = Annotated[int | None, Query(ge=1, le=db.MAX_INT)]
+
 def today_view(
-    request: Request, day: date | None = None, shift: int | None = None, cleaner: int | None = None
+    request: Request, day: date | None = None, shift: IdQuery = None, cleaner: IdQuery = None
 ) -> HTMLResponse:
     context = services.today_page(request.app.state.engine, day=day, shift_id=shift, cleaner_id=cleaner)
     return templates.TemplateResponse(request, "today.html", context)
 
 
-def mark_sick(request: Request, cleaner_id: int, day: Annotated[date, Form()]) -> RedirectResponse:
+def mark_sick(request: Request, cleaner_id: IdPath, day: Annotated[date, Form()]) -> RedirectResponse:
     """Mark the cleaner sick for one day (the form sends the day shown)."""
     return back_to_day(services.mark_cleaner_sick(request.app.state.engine, cleaner_id, day))
 
 
 # Every shift form sends `version`: the shift version the page showed (see Shift.version).
-Version = Annotated[int, Form()]
+Version = Annotated[int, Form(ge=1, le=db.MAX_INT)]
 
 
 def assign(
-    request: Request, shift_id: int, version: Version, cleaner_id: Annotated[int, Form()]
+    request: Request, shift_id: IdPath, version: Version, cleaner_id: IdForm
 ) -> RedirectResponse:
     """Offer the shift to a replacement at its own time."""
     day = services.offer_shift(request.app.state.engine, shift_id, version, cleaner_id)
@@ -88,8 +94,8 @@ def assign(
 
 
 def reschedule(
-    request: Request, shift_id: int, version: Version, start: Annotated[str, Form()],
-    cleaner_id: Annotated[int, Form()],
+    request: Request, shift_id: IdPath, version: Version, start: Annotated[str, Form()],
+    cleaner_id: IdForm,
 ) -> RedirectResponse:
     """Offer the shift to a replacement at another time."""
     day = services.offer_shift(request.app.state.engine, shift_id, version, cleaner_id, start)
@@ -97,19 +103,19 @@ def reschedule(
 
 
 def cleaner_answer(
-    request: Request, shift_id: int, version: Version, answer: Annotated[Literal["yes", "no"], Form()]
+    request: Request, shift_id: IdPath, version: Version, answer: Annotated[Literal["yes", "no"], Form()]
 ) -> RedirectResponse:
     engine = request.app.state.engine
     return back_to_day(services.record_cleaner_answer(engine, shift_id, version, accepted=answer == "yes"))
 
 
 def client_answer(
-    request: Request, shift_id: int, version: Version, answer: Annotated[Literal[CLIENT_ANSWERS], Form()]
+    request: Request, shift_id: IdPath, version: Version, answer: Annotated[Literal[CLIENT_ANSWERS], Form()]
 ) -> RedirectResponse:
     return back_to_day(services.record_client_answer(request.app.state.engine, shift_id, version, answer))
 
 
-def cancel(request: Request, shift_id: int, version: Version) -> RedirectResponse:
+def cancel(request: Request, shift_id: IdPath, version: Version) -> RedirectResponse:
     return back_to_day(services.cancel_shift(request.app.state.engine, shift_id, version))
 
 

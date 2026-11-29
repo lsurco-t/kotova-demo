@@ -30,9 +30,10 @@ from app.ranking import exclusion_reason, find_replacement_candidates
 # --- helpers ---------------------------------------------------------------
 
 def find_affected_shifts(cleaner: Cleaner, day: date, shifts: list[Shift], now: datetime) -> list[Shift]:
-    """The sick cleaner's covered shifts that day which have not started yet."""
+    """The sick cleaner's covered shifts that day which are not locked yet (see is_locked): shifts
+    they were to work that have not started, and offers they have not answered until the shift ends."""
     own = [s for s in shifts if s.cleaner_id == cleaner.id and s.status in COVERED_STATUSES]
-    return [s for s in own if s.start.date() == day and s.start > now]
+    return [s for s in own if s.start.date() == day and not is_locked(s, now)]
 
 
 def open_shift_status(shift: Shift, site: Site, cleaners: list[Cleaner], shifts: list[Shift]) -> str:
@@ -110,7 +111,7 @@ def plan_sickness(
     cleaner: Cleaner, day: date, now: datetime,
     cleaners: list[Cleaner], sites: list[Site], shifts: list[Shift],
 ) -> Plan:
-    """Mark the cleaner sick for one day. Their shifts that day which have not started get flagged."""
+    """Mark the cleaner sick for one day. Their shifts that day which are not locked get flagged."""
     reopened = {s.id: reopen_for_sickness(s) for s in find_affected_shifts(cleaner, day, shifts, now)}
     new_shifts = [reopened.get(s.id, s) for s in shifts]
     new_cleaners = [replace(c, sick_days=c.sick_days | {day}) if c.id == cleaner.id else c for c in cleaners]

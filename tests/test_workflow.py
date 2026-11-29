@@ -352,3 +352,10 @@ def test_client_cannot_get_the_original_time_back_once_it_has_passed():
     problem = client_answer_problem(moved, CLIENT_DECLINES_RESTORE, at(6))
     assert problem.startswith("Alkuperäinen aika on jo mennyt")
     assert client_answer_problem(moved, CLIENT_ACCEPTS, at(7)) is None
+
+
+def test_sickness_reaches_an_unanswered_offer_until_its_shift_ends():
+    offered = make_shift(1, 2, OFFERED, start=8)  # offered to Aino, 08:00–10:00, no answer yet
+    working = make_shift(2, 2, SCHEDULED, start=8)
+    assert [s.id for s in find_affected_shifts(AINO, DAY, [offered, working], at(9))] == [1]
+    assert find_affected_shifts(AINO, DAY, [offered], at(10)) == []  # over: history

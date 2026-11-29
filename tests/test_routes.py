@@ -523,3 +523,22 @@ def test_log_shows_the_day_for_entries_from_earlier_days(client, fake_clock):
     mark_matti_sick(client)
     fake_clock.now = datetime(2026, 12, 2, 9, 0)
     assert '<span class="log-time">ti 1.12. ' in client.get("/").text
+
+
+
+def test_id_too_big_for_the_database_gives_400_not_a_crash(client):
+    huge = 10**20
+    assert client.post(f"/cleaners/{huge}/sick", data={"day": TODAY}).status_code == 400
+    assert client.post(f"/shifts/{huge}/cancel", data={"version": 1}).status_code == 400
+    assert client.post(f"/shifts/{MORNING}/cancel", data={"version": huge}).status_code == 400
+    assert client.get(f"/?shift={huge}").status_code == 400
+
+
+def test_sick_replacement_cannot_confirm_an_overdue_offer(client, fake_clock):
+    mark_matti_sick(client)
+    shift_action(client, AFTERNOON, "assign", {"cleaner_id": AINO})
+    fake_clock.now = datetime(2026, 12, 1, 15, 20)  # offer overdue, Aino calls in sick
+    client.post(f"/cleaners/{AINO}/sick", data={"day": TODAY})
+    shift = db.load_shift(client.app.state.engine, AFTERNOON)
+    assert (shift.cleaner_id, shift.status) == (MATTI, "needs_replacement")  # back to open, not Aino's
+    assert shift_action(client, AFTERNOON, "cleaner-answer", {"answer": "yes"}).status_code == 409

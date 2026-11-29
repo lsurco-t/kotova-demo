@@ -52,7 +52,9 @@
     </form>
   </div>
   <p class="muted small">Jos siivooja kieltäytyy, vuoro palaa avoimeksi
-    {% if shift.is_moved %}alkuperäiseen aikaan {% endif %}eikä häntä ehdoteta siihen uudelleen.</p>
+    {% if shift.is_moved %}alkuperäiseen aikaan {% endif %}eikä häntä ehdoteta siihen uudelleen.
+    {% if shift_detail.original_passed %}Alkuperäinen aika on jo alkanut: vuoron voi silloin vielä siirtää
+    myöhemmäksi tai perua, kunnes aika on ohi.{% endif %}</p>
 </section>
 
 {% else %}

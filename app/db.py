@@ -37,6 +37,9 @@ from app.models import Cleaner, LogEntry, Plan, Shift, Site
 
 DEFAULT_DATABASE_URL = "sqlite:///kotova.db"
 
+# Largest INTEGER value PostgreSQL stores (32 bits). Routes reject bigger ids before they get here.
+MAX_INT = 2**31 - 1
+
 metadata = MetaData()
 
 cleaners_table = Table(
