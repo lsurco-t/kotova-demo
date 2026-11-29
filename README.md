@@ -196,7 +196,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 .venv/bin/ruff check .
 ```
 
-156 tests:
+160 tests:
 
 - `test_ranking.py`: every exclusion and scoring rule, including edge cases (shifts that only touch
   do not overlap, reaching the hour limit exactly is allowed, 50 % and 80 % boundaries, empty cleaner list),
@@ -207,7 +207,7 @@ so the supervisor can see *why* someone is suggested, not just a number.
 - `test_escalation.py`: time suggestions (nearest first, inside the working day, never before "now" + notice, one per cleaner,
   none when nobody is ever free) and client messages.
 - `test_contact.py`: `sms:` and `mailto:` links (encoding, no phone number, edited text replaces the body).
-- `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts).
+- `test_timeline.py`: bar positions, clamping to the day, stacking (including touching shifts), the "now" line.
 - `test_schedule.py`, `test_db.py`, `test_clock.py`: view rows and totals, seeding, saving and loading
   data, shift versions and the revision check, the demo clock.
 - `test_routes.py`: the full flow through HTTP (mark sick, list candidates, reassign, reset) and error
