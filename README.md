@@ -3,8 +3,6 @@
 A small web demo for Kotova's pre-task 1: *"Minidemo siivousvuorojen toiminnanohjaukseen"*.
 All data is invented. The UI is in Finnish, the code in English.
 
-**Demo:** the link is sent with the application (no login needed; **Nollaa demo** resets the data).
-
 ## The problem
 
 A cleaner calls in sick, often early in the morning or the evening before. The supervisor has to find
@@ -23,13 +21,24 @@ This demo helps the **supervisor**. Mark a cleaner as sick and the app:
 Nothing is confirmed until the people affected say yes:
 
 ```
-open ──offer──► waiting for cleaner ──yes──► confirmed
-                     │   (moved shift) └─yes──► waiting for client ──yes──► confirmed (new time)
-                     no                                │
-                     ▼                                 ├─ wants the original time ──► open again
-               open again, that cleaner                └─ does not want the service ──► cancelled
-               is not suggested again
+open ─┬─ offer at the same time ──► waiting for cleaner ─┬─ yes ───────────────► confirmed
+      │                                                  └─ no / falls sick ──► open again
+      │
+      ├─ offer at a new time ─────► waiting for cleaner ─┬─ yes ──► waiting for client ─┬─ accepts ───────────────► confirmed (new time)
+      │                                                  │                              ├─ wants original time* ──► open again
+      │                                                  │                              └─ does not want it ──────► cancelled
+      │                                                  └─ no / falls sick ──► open again
+      │
+      └─ cancel (message to the client) ──► cancelled
+
+"open again" = back to the original cleaner and time; a cleaner who said no is not suggested again.
+* only while the original time is still ahead.
+If the replacement falls sick while the client is deciding, the shift is also open again.
 ```
+
+The clock adds three states on top: an offer with no answer 15 minutes after the shift starts is
+**Vastaus puuttuu** (red, still answerable), an offer whose time ended without an answer is
+**Vahvistamatta**, and an open shift whose time ended without a cleaner is **Jäi tekemättä**.
 
 ## Try it
 
