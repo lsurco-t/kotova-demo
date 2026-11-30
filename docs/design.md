@@ -247,6 +247,9 @@ the Dockerfile and can be overridden by the host):
 - **Two weeks of fixed demo data.** No planning tools: shifts cannot be created or edited, there are no
   weekend shifts, and the data reloads when a new week starts. Sick leave is marked one day at a time and
   cannot be undone except by resetting the demo.
+- **No mid-shift handover.** If a cleaner falls ill during a shift, it stays assigned to them; the app
+  does not split it or find someone for the remaining work. The right action depends on what is left:
+  a replacement, a later visit or skipping tasks, agreed with the client where needed.
 - **A very late "no" to a moved shift.** If the replacement declines only after the shift's *original*
   time is over, the shift goes back to that time and shows as "Jäi tekemättä", even if the new time is
   still ahead. Keeping the new time would need its own client confirmation step.

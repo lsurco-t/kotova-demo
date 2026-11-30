@@ -98,6 +98,8 @@ every push. A file-by-file list is in [docs/design.md](docs/design.md#tests-file
   cannot be created or edited, and sick leave is marked one day at a time.
 - **Simple model:** hand-picked weights, "same area" instead of real travel times, any time between
   05:00 and 22:00 is assumed to suit the client, and the optional late check-in flag is not built.
+- **No mid-shift handover:** if a cleaner falls ill during a shift, it stays assigned to them and the
+  supervisor arranges the rest outside the app.
 - **Next step:** ask the top 3 cleaners at once whether they are available, then the client, then give
   the shift to the best one who said yes ([details](docs/design.md#next-step-ask-several-cleaners-at-once)).
 
